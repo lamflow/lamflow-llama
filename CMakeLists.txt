@@ -97,9 +97,7 @@ if(LMFLOW_LLAMA_BUILD_SHARED_PLUGIN)
   target_compile_options(lmflow_llama PRIVATE ${LMFLOW_LLAMA_WARNING_FLAGS})
   if(APPLE)
     target_link_options(lmflow_llama PRIVATE
-      -Wl,-exported_symbol,_lmflow_kernel_plugin_abi_version
-      -Wl,-exported_symbol,_lmflow_kernel_plugin_core_abi_version
-      -Wl,-exported_symbol,_lmflow_kernel_plugin_register
+      "-Wl,-exported_symbols_list,${CMAKE_CURRENT_SOURCE_DIR}/cmake/plugin_exports_macos.txt"
     )
   elseif(UNIX)
     target_link_options(lmflow_llama PRIVATE
