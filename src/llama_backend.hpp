@@ -5,7 +5,7 @@
 
 #include "llama.h"
 
-namespace lmflow_llama {
+namespace lamflow_llama {
 
 inline void QuietLogCallback(enum ggml_log_level level, const char* text,
                              void* /*user_data*/) {
@@ -18,7 +18,7 @@ inline void QuietLogCallback(enum ggml_log_level level, const char* text,
 inline void EnsureLlamaBackendInit() {
   static std::once_flag once;
   std::call_once(once, []() {
-    const char* verbose = std::getenv("LMFLOW_LLAMA_VERBOSE");
+    const char* verbose = std::getenv("LAMFLOW_LLAMA_VERBOSE");
     if (verbose == nullptr || verbose[0] == '\0' || verbose[0] == '0') {
       llama_log_set(QuietLogCallback, nullptr);
     }
@@ -26,4 +26,4 @@ inline void EnsureLlamaBackendInit() {
   });
 }
 
-}  // namespace lmflow_llama
+}  // namespace lamflow_llama

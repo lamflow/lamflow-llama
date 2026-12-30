@@ -6,51 +6,51 @@
 #include <string>
 
 #include "json_util.hpp"
-#include "lmflow/flow.hpp"
+#include "lamflow/flow.hpp"
 
-namespace lmflow_llama {
+namespace lamflow_llama {
 
 // Sink for streaming LLM tokens or completed responses.
 // Supports writing raw text or structured JSONL (including request_ts,
 // token_index, is_final metadata) to a file and/or stdout.
-class TextStreamSink : public lmflow::Kernel {
+class TextStreamSink : public lamflow::Kernel {
  public:
-  static void GetContract(lmflow::Contract& c) {
-    if (c.NumInputs() > 0) c.InputSetBuiltin(0, LMFLOW_TYPE_STR);
+  static void GetContract(lamflow::Contract& c) {
+    if (c.NumInputs() > 0) c.InputSetBuiltin(0, LAMFLOW_TYPE_STR);
   }
 
   ~TextStreamSink() noexcept(false) override {
     if (out_.is_open()) out_.close();
   }
 
-  lmflow::Status Initialize(lmflow::Context& cc) override {
+  lamflow::Status Initialize(lamflow::Context& cc) override {
     path_ = cc.OptionStr("path", "");
     format_ = cc.OptionStr("format", "jsonl");
     print_stdout_ = cc.OptionBool("print_stdout", false);
     if (format_ != "jsonl" && format_ != "text") {
       return cc.Fail("TextStreamSink: 'format' must be 'jsonl' or 'text'");
     }
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status BeginRun(lmflow::Context& cc) override {
+  lamflow::Status BeginRun(lamflow::Context& cc) override {
     if (!path_.empty()) {
       out_.open(path_, std::ios::out | std::ios::trunc | std::ios::binary);
       if (!out_.is_open()) {
         return cc.Fail(("TextStreamSink: failed to open output file: " + path_).c_str());
       }
     }
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status Process(lmflow::Context& cc) override {
+  lamflow::Status Process(lamflow::Context& cc) override {
     if (cc.NumInputs() == 0 || cc.InputIsEmpty(0)) {
-      return lmflow::Status::Ok();
+      return lamflow::Status::Ok();
     }
     auto pkt = cc.Input(0);
     const char* text_cstr = nullptr;
     if (pkt.IsEmpty() || !pkt.AsStr(&text_cstr) || text_cstr == nullptr) {
-      return lmflow::Status::Ok();
+      return lamflow::Status::Ok();
     }
 
     const int64_t ts = cc.InputTimestamp();
@@ -95,15 +95,15 @@ class TextStreamSink : public lmflow::Kernel {
         std::fflush(stdout);
       }
     }
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status EndRun(lmflow::Context& /*cc*/) override {
+  lamflow::Status EndRun(lamflow::Context& /*cc*/) override {
     if (out_.is_open()) {
       out_.flush();
       out_.close();
     }
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
  private:
@@ -113,4 +113,4 @@ class TextStreamSink : public lmflow::Kernel {
   std::ofstream out_;
 };
 
-}  // namespace lmflow_llama
+}  // namespace lamflow_llama

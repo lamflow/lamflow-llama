@@ -101,7 +101,7 @@ def build_tiny_gguf(out_path: pathlib.Path) -> None:
     special = ["<unk>", "<s>", "</s>"]
     byte_tokens = [f"<0x{b:02X}>" for b in range(256)]
     normal_words = [
-        "▁hello", "▁world", "▁lmflow", "▁llama", "▁vision",
+        "▁hello", "▁world", "▁lamflow", "▁llama", "▁vision",
         "▁audio", "▁scene", "▁stream", "▁token", "▁edge",
         "▁ok", "▁yes", "▁no", "▁the", "▁is",
         "▁a", "▁in", "▁on", "▁to", "▁of",
@@ -122,7 +122,7 @@ def build_tiny_gguf(out_path: pathlib.Path) -> None:
 
     kvs = [
         pack_kv_str("general.architecture", "llama"),
-        pack_kv_str("general.name", "lmflow-tiny-test-llama"),
+        pack_kv_str("general.name", "lamflow-tiny-test-llama"),
         pack_kv_u32("general.file_type", 0),
         pack_kv_u32("llama.context_length", n_ctx),
         pack_kv_u32("llama.embedding_length", n_embd),

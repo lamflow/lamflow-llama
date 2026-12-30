@@ -9,17 +9,17 @@ on:
       tag:
         description: "Release tag to build and publish (e.g. v0.2.1)"
         required: true
-      lmflow_tag:
-        description: "LMFlow native SDK release tag to build against"
+      lamflow_tag:
+        description: "LamFlow native SDK release tag to build against"
         required: false
-        default: "v0.10.0"
+        default: "v0.12.0"
 
 permissions:
   contents: write
 
 env:
-  LMFLOW_REPO: lmflow-ai/lmflow
-  LMFLOW_TAG: ${{ github.event.inputs.lmflow_tag || 'v0.10.0' }}
+  LAMFLOW_REPO: lamflow/lamflow
+  LAMFLOW_TAG: ${{ github.event.inputs.lamflow_tag || 'v0.12.0' }}
   LLAMA_CPP_TAG: b13602
 
 jobs:
@@ -32,13 +32,13 @@ jobs:
         include:
           - target: linux-x86_64
             os: ubuntu-24.04
-            plugin_file: liblmflow_llama.so
+            plugin_file: liblamflow_llama.so
           - target: linux-aarch64
             os: ubuntu-24.04-arm
-            plugin_file: liblmflow_llama.so
+            plugin_file: liblamflow_llama.so
           - target: macos-arm64
             os: macos-15
-            plugin_file: liblmflow_llama.dylib
+            plugin_file: liblamflow_llama.dylib
 
     steps:
       - uses: actions/checkout@v4
@@ -63,25 +63,25 @@ jobs:
           curl -fsSL --retry 5 --retry-delay 3 "https://github.com/ggml-org/llama.cpp/archive/refs/tags/${LLAMA_CPP_TAG}.tar.gz" \
             | tar -xz -C .cache/llama.cpp --strip-components=1
 
-      - name: Cache prebuilt LMFlow SDK (${{ env.LMFLOW_TAG }})
-        id: cache-lmflow-sdk
+      - name: Cache prebuilt LamFlow SDK (${{ env.LAMFLOW_TAG }})
+        id: cache-lamflow-sdk
         uses: actions/cache@v4
         with:
-          path: .cache/lmflow-sdk
-          key: lmflow-sdk-${{ matrix.target }}-${{ env.LMFLOW_TAG }}
+          path: .cache/lamflow-sdk
+          key: lamflow-sdk-${{ matrix.target }}-${{ env.LAMFLOW_TAG }}
 
-      - name: Download prebuilt LMFlow SDK (${{ env.LMFLOW_TAG }})
-        if: steps.cache-lmflow-sdk.outputs.cache-hit != 'true'
+      - name: Download prebuilt LamFlow SDK (${{ env.LAMFLOW_TAG }})
+        if: steps.cache-lamflow-sdk.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
-          ASSET="lmflow-${LMFLOW_TAG}-${{ matrix.target }}.tar.gz"
-          mkdir -p .cache/lmflow-sdk
-          curl -fsSL --retry 5 --retry-delay 3 "https://github.com/${LMFLOW_REPO}/releases/download/${LMFLOW_TAG}/${ASSET}" \
-            | tar -xz -C .cache/lmflow-sdk --strip-components=1
-          .cache/lmflow-sdk/bin/lmflow --version
+          ASSET="lamflow-${LAMFLOW_TAG}-${{ matrix.target }}.tar.gz"
+          mkdir -p .cache/lamflow-sdk
+          curl -fsSL --retry 5 --retry-delay 3 "https://github.com/${LAMFLOW_REPO}/releases/download/${LAMFLOW_TAG}/${ASSET}" \
+            | tar -xz -C .cache/lamflow-sdk --strip-components=1
+          .cache/lamflow-sdk/bin/lamflow --version
 
-      - name: Configure, build, and test portable lmflow-llama
+      - name: Configure, build, and test portable lamflow-llama
         shell: bash
         run: |
           set -euo pipefail
@@ -97,7 +97,7 @@ jobs:
           fi
           cmake -S . -B build \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="$PWD/.cache/lmflow-sdk" \
+            -DCMAKE_PREFIX_PATH="$PWD/.cache/lamflow-sdk" \
             -DLLAMA_CPP_SOURCE_DIR="$PWD/.cache/llama.cpp" \
             "${EXTRA_ARGS[@]}"
           cmake --build build --parallel
@@ -111,8 +111,8 @@ jobs:
           set -euo pipefail
           python3 scripts/package_plugin.py \
             --kind shared_plugin \
-            --name lmflow-llama \
-            --repo lmflow-ai/lmflow-llama \
+            --name lamflow-llama \
+            --repo lamflow/lamflow-llama \
             --tag "${RELEASE_TAG}" \
             --target "${{ matrix.target }}" \
             --plugin-binary "build/${{ matrix.plugin_file }}" \
@@ -123,7 +123,7 @@ jobs:
           ARCHIVE=$(ls -1 dist/*.tar.gz | head -n 1)
           python3 scripts/package_plugin.py \
             --verify-archive "$ARCHIVE" \
-            --verify-cli ".cache/lmflow-sdk/bin/lmflow" \
+            --verify-cli ".cache/lamflow-sdk/bin/lamflow" \
             --kernels "LlamaGenerate,PromptTemplate,PromptSource,TextStreamSink"
           mv .cache/llama.cpp.hidden .cache/llama.cpp
 
@@ -166,66 +166,66 @@ jobs:
         with:
           arch: x64
 
-      - name: Cache LMFlow Windows SDK (${{ env.LMFLOW_TAG }})
-        id: cache-lmflow-sdk
+      - name: Cache LamFlow Windows SDK (${{ env.LAMFLOW_TAG }})
+        id: cache-lamflow-sdk
         uses: actions/cache@v4
         with:
-          path: .cache/lmflow-sdk
-          key: lmflow-sdk-windows-x86_64-${{ env.LMFLOW_TAG }}
+          path: .cache/lamflow-sdk
+          key: lamflow-sdk-windows-x86_64-${{ env.LAMFLOW_TAG }}
 
-      - name: Install Rust toolchain (if building LMFlow SDK from source)
-        if: steps.cache-lmflow-sdk.outputs.cache-hit != 'true'
+      - name: Install Rust toolchain (if building LamFlow SDK from source)
+        if: steps.cache-lamflow-sdk.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Acquire LMFlow Windows SDK (${{ env.LMFLOW_TAG }})
-        if: steps.cache-lmflow-sdk.outputs.cache-hit != 'true'
+      - name: Acquire LamFlow Windows SDK (${{ env.LAMFLOW_TAG }})
+        if: steps.cache-lamflow-sdk.outputs.cache-hit != 'true'
         shell: pwsh
         env:
-          SDK_REPO: ${{ env.LMFLOW_REPO }}
-          SDK_TAG: ${{ env.LMFLOW_TAG }}
+          SDK_REPO: ${{ env.LAMFLOW_REPO }}
+          SDK_TAG: ${{ env.LAMFLOW_TAG }}
         run: |
           $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Force -Path .cache/lmflow-sdk | Out-Null
-          $asset = "lmflow-$env:SDK_TAG-windows-x86_64.zip"
+          New-Item -ItemType Directory -Force -Path .cache/lamflow-sdk | Out-Null
+          $asset = "lamflow-$env:SDK_TAG-windows-x86_64.zip"
           $url = "https://github.com/$env:SDK_REPO/releases/download/$env:SDK_TAG/$asset"
           Write-Host "Checking prebuilt Windows SDK at $url ..."
           $PSNativeCommandUseErrorActionPreference = $false
-          & curl.exe -fsSL --retry 3 --retry-delay 2 -o .cache/lmflow-sdk.zip $url 2>$null
-          if ($LASTEXITCODE -eq 0 -and (Test-Path .cache/lmflow-sdk.zip)) {
+          & curl.exe -fsSL --retry 3 --retry-delay 2 -o .cache/lamflow-sdk.zip $url 2>$null
+          if ($LASTEXITCODE -eq 0 -and (Test-Path .cache/lamflow-sdk.zip)) {
             $PSNativeCommandUseErrorActionPreference = $true
-            Expand-Archive -Path .cache/lmflow-sdk.zip -DestinationPath .cache/lmflow-sdk-extract -Force
-            $top = Get-ChildItem .cache/lmflow-sdk-extract -Directory | Select-Object -First 1
+            Expand-Archive -Path .cache/lamflow-sdk.zip -DestinationPath .cache/lamflow-sdk-extract -Force
+            $top = Get-ChildItem .cache/lamflow-sdk-extract -Directory | Select-Object -First 1
             if ($top) {
-              Copy-Item -Path "$($top.FullName)\*" -Destination .cache/lmflow-sdk -Recurse -Force
+              Copy-Item -Path "$($top.FullName)\*" -Destination .cache/lamflow-sdk -Recurse -Force
             } else {
-              Copy-Item -Path ".cache/lmflow-sdk-extract\*" -Destination .cache/lmflow-sdk -Recurse -Force
+              Copy-Item -Path ".cache/lamflow-sdk-extract\*" -Destination .cache/lamflow-sdk -Recurse -Force
             }
-            Remove-Item -Recurse -Force .cache/lmflow-sdk.zip, .cache/lmflow-sdk-extract
+            Remove-Item -Recurse -Force .cache/lamflow-sdk.zip, .cache/lamflow-sdk-extract
           } else {
             Write-Host "Prebuilt Windows SDK not yet published for $env:SDK_TAG; building from tag source..."
-            Remove-Item -Force -ErrorAction SilentlyContinue .cache/lmflow-sdk.zip
+            Remove-Item -Force -ErrorAction SilentlyContinue .cache/lamflow-sdk.zip
             $PSNativeCommandUseErrorActionPreference = $true
-            git clone --depth 1 --branch $env:SDK_TAG "https://github.com/$env:SDK_REPO.git" .cache/lmflow-src
-            cmake -S .cache/lmflow-src -B .cache/lmflow-build -A x64 `
-              -DLMFLOW_BUILD_TESTS=OFF `
-              -DLMFLOW_BUILD_CLI=ON `
-              -DLMFLOW_BUILD_FFMPEG_PLUGINS=OFF `
-              -DLMFLOW_BUILD_SHARED_LIBS=ON
-            cmake --build .cache/lmflow-build --config Release --parallel
-            cmake --install .cache/lmflow-build --config Release --prefix "$PWD\.cache\lmflow-sdk"
-            Remove-Item -Recurse -Force .cache/lmflow-src, .cache/lmflow-build
+            git clone --depth 1 --branch $env:SDK_TAG "https://github.com/$env:SDK_REPO.git" .cache/lamflow-src
+            cmake -S .cache/lamflow-src -B .cache/lamflow-build -A x64 `
+              -DLAMFLOW_BUILD_TESTS=OFF `
+              -DLAMFLOW_BUILD_CLI=ON `
+              -DLAMFLOW_BUILD_FFMPEG_PLUGINS=OFF `
+              -DLAMFLOW_BUILD_SHARED_LIBS=ON
+            cmake --build .cache/lamflow-build --config Release --parallel
+            cmake --install .cache/lamflow-build --config Release --prefix "$PWD\.cache\lamflow-sdk"
+            Remove-Item -Recurse -Force .cache/lamflow-src, .cache/lamflow-build
           }
           $PSNativeCommandUseErrorActionPreference = $true
-          & .cache/lmflow-sdk/bin/lmflow.exe --version
+          & .cache/lamflow-sdk/bin/lamflow.exe --version
 
-      - name: Configure, build, and test portable lmflow-llama
+      - name: Configure, build, and test portable lamflow-llama
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $pyExe = (Get-Command python).Source
           cmake -S . -B build -A x64 `
-            -DCMAKE_PREFIX_PATH="$PWD\.cache\lmflow-sdk" `
+            -DCMAKE_PREFIX_PATH="$PWD\.cache\lamflow-sdk" `
             -DLLAMA_CPP_SOURCE_DIR="$PWD\.cache\llama.cpp" `
             -DPython3_EXECUTABLE="$pyExe" `
             -DGGML_NATIVE=OFF `
@@ -243,11 +243,11 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           python scripts/package_plugin.py `
             --kind shared_plugin `
-            --name lmflow-llama `
-            --repo lmflow-ai/lmflow-llama `
+            --name lamflow-llama `
+            --repo lamflow/lamflow-llama `
             --tag "$env:RELEASE_TAG" `
             --target windows-x86_64 `
-            --plugin-binary "build/Release/lmflow_llama.dll" `
+            --plugin-binary "build/Release/lamflow_llama.dll" `
             --kernels "LlamaGenerate,PromptTemplate,PromptSource,TextStreamSink" `
             --out-dir dist
           Move-Item .cache/llama.cpp .cache/llama.cpp.hidden
@@ -255,7 +255,7 @@ jobs:
           $archive = (Get-ChildItem dist/*.zip | Select-Object -First 1).FullName
           python scripts/package_plugin.py `
             --verify-archive "$archive" `
-            --verify-cli "$PWD\.cache\lmflow-sdk\bin\lmflow.exe" `
+            --verify-cli "$PWD\.cache\lamflow-sdk\bin\lamflow.exe" `
             --kernels "LlamaGenerate,PromptTemplate,PromptSource,TextStreamSink"
           Move-Item .cache/llama.cpp.hidden .cache/llama.cpp
 
@@ -286,22 +286,22 @@ jobs:
           curl -fsSL --retry 5 --retry-delay 3 "https://github.com/ggml-org/llama.cpp/archive/refs/tags/${LLAMA_CPP_TAG}.tar.gz" \
             | tar -xz -C .cache/llama.cpp --strip-components=1
 
-      - name: Cache prebuilt LMFlow Android arm64 SDK (${{ env.LMFLOW_TAG }})
-        id: cache-lmflow-android
+      - name: Cache prebuilt LamFlow Android arm64 SDK (${{ env.LAMFLOW_TAG }})
+        id: cache-lamflow-android
         uses: actions/cache@v4
         with:
-          path: .cache/lmflow-android-sdk
-          key: lmflow-sdk-android-arm64-${{ env.LMFLOW_TAG }}
+          path: .cache/lamflow-android-sdk
+          key: lamflow-sdk-android-arm64-${{ env.LAMFLOW_TAG }}
 
-      - name: Download prebuilt LMFlow Android arm64 SDK (${{ env.LMFLOW_TAG }})
-        if: steps.cache-lmflow-android.outputs.cache-hit != 'true'
+      - name: Download prebuilt LamFlow Android arm64 SDK (${{ env.LAMFLOW_TAG }})
+        if: steps.cache-lamflow-android.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
-          ASSET="lmflow-${LMFLOW_TAG}-android-arm64.tar.gz"
-          mkdir -p .cache/lmflow-android-sdk
-          curl -fsSL --retry 5 --retry-delay 3 "https://github.com/${LMFLOW_REPO}/releases/download/${LMFLOW_TAG}/${ASSET}" \
-            | tar -xz -C .cache/lmflow-android-sdk --strip-components=1
+          ASSET="lamflow-${LAMFLOW_TAG}-android-arm64.tar.gz"
+          mkdir -p .cache/lamflow-android-sdk
+          curl -fsSL --retry 5 --retry-delay 3 "https://github.com/${LAMFLOW_REPO}/releases/download/${LAMFLOW_TAG}/${ASSET}" \
+            | tar -xz -C .cache/lamflow-android-sdk --strip-components=1
 
       - name: Cross-compile static libraries for Android arm64-v8a
         shell: bash
@@ -314,15 +314,15 @@ jobs:
             -DANDROID_PLATFORM=android-26 \
             -DCMAKE_BUILD_TYPE=Release \
             -DANDROID_CPP_FEATURES="rtti exceptions" \
-            -DCMAKE_FIND_ROOT_PATH="$PWD/.cache/lmflow-android-sdk" \
-            -Dlmflow_DIR="$PWD/.cache/lmflow-android-sdk/lib/cmake/lmflow" \
+            -DCMAKE_FIND_ROOT_PATH="$PWD/.cache/lamflow-android-sdk" \
+            -Dlamflow_DIR="$PWD/.cache/lamflow-android-sdk/lib/cmake/lamflow" \
             -DLLAMA_CPP_SOURCE_DIR="$PWD/.cache/llama.cpp" \
-            -DLMFLOW_LLAMA_BUILD_SHARED_PLUGIN=OFF \
-            -DLMFLOW_LLAMA_BUILD_STATIC_LIB=ON \
-            -DLMFLOW_LLAMA_BUILD_TESTS=OFF \
+            -DLAMFLOW_LLAMA_BUILD_SHARED_PLUGIN=OFF \
+            -DLAMFLOW_LLAMA_BUILD_STATIC_LIB=ON \
+            -DLAMFLOW_LLAMA_BUILD_TESTS=OFF \
             -DGGML_NATIVE=OFF \
             -DGGML_CPU_ARM_ARCH="armv8.2-a+dotprod+fp16"
-          cmake --build build-android --target lmflow_llama_static --parallel
+          cmake --build build-android --target lamflow_llama_static --parallel
 
       - name: Package Android arm64 static library bundle
         env:
@@ -338,8 +338,8 @@ jobs:
           done
           python3 scripts/package_plugin.py \
             --kind static_lib \
-            --name lmflow-llama \
-            --repo lmflow-ai/lmflow-llama \
+            --name lamflow-llama \
+            --repo lamflow/lamflow-llama \
             --tag "${RELEASE_TAG}" \
             --target android-arm64 \
             "${STATIC_ARGS[@]}" \
@@ -379,7 +379,7 @@ jobs:
           else
             gh release create "${RELEASE_TAG}" \
               --repo "${GITHUB_REPOSITORY}" \
-              --title "lmflow-llama ${RELEASE_TAG}" \
-              --notes "Prebuilt Plugin ABI v3 / Core ABI v6 bundles for lmflow-llama (llama.cpp ${LLAMA_CPP_TAG} + libmtmd statically linked, sealed symbol exports; linux-x86_64, linux-aarch64, macos-arm64, windows-x86_64 + android-arm64 static). Verified relocatable against LMFlow ${LMFLOW_TAG}." \
+              --title "lamflow-llama ${RELEASE_TAG}" \
+              --notes "Prebuilt Plugin ABI v3 / Core ABI v6 bundles for lamflow-llama (llama.cpp ${LLAMA_CPP_TAG} + libmtmd statically linked, sealed symbol exports; linux-x86_64, linux-aarch64, macos-arm64, windows-x86_64 + android-arm64 static). Verified relocatable against LamFlow ${LAMFLOW_TAG}." \
               "${ASSETS[@]}" SHA256SUMS.txt
           fi

@@ -5,35 +5,35 @@
 #include <string>
 #include <vector>
 
-#include "lmflow/flow.hpp"
+#include "lamflow/flow.hpp"
 
-namespace lmflow_llama {
+namespace lamflow_llama {
 
 // Formats 1..N incoming Str packets into a single prompt string using
 // positional placeholders {0}, {1}, ... (default: "{0}").
-// Pairs cleanly with LMFlow v0.8.0 sticky_inputs (e.g. latest camera
+// Pairs cleanly with LamFlow v0.8.0 sticky_inputs (e.g. latest camera
 // detections + latest Whisper speech transcript).
-class PromptTemplate : public lmflow::Kernel {
+class PromptTemplate : public lamflow::Kernel {
  public:
-  static void GetContract(lmflow::Contract& c) {
+  static void GetContract(lamflow::Contract& c) {
     for (size_t i = 0; i < c.NumInputs(); ++i) {
-      c.InputSetBuiltin(i, LMFLOW_TYPE_STR);
+      c.InputSetBuiltin(i, LAMFLOW_TYPE_STR);
     }
-    if (c.NumOutputs() > 0) c.OutputSetBuiltin(0, LMFLOW_TYPE_STR);
+    if (c.NumOutputs() > 0) c.OutputSetBuiltin(0, LAMFLOW_TYPE_STR);
   }
 
   ~PromptTemplate() noexcept(false) override = default;
 
-  lmflow::Status Initialize(lmflow::Context& cc) override {
+  lamflow::Status Initialize(lamflow::Context& cc) override {
     template_ = cc.OptionStr("template", "{0}");
     default_empty_ = cc.OptionStr("default_empty", "");
     system_prompt_ = cc.OptionStr("system_prompt", "");
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status Process(lmflow::Context& cc) override {
+  lamflow::Status Process(lamflow::Context& cc) override {
     const size_t n = cc.NumInputs();
-    if (n == 0) return lmflow::Status::Ok();
+    if (n == 0) return lamflow::Status::Ok();
 
     std::vector<std::string> values(n);
     bool has_any = false;
@@ -51,7 +51,7 @@ class PromptTemplate : public lmflow::Kernel {
       has_any = true;
       values[i] = s;
     }
-    if (!has_any) return lmflow::Status::Ok();
+    if (!has_any) return lamflow::Status::Ok();
 
     std::string rendered;
     rendered.reserve(template_.size() + 128);
@@ -96,8 +96,8 @@ class PromptTemplate : public lmflow::Kernel {
     }
 
     cc.CounterAdd("PromptTemplate.formatted", 1);
-    cc.Emit(0, lmflow::Packet::FromStr(rendered.c_str()).At(cc.InputTimestamp()));
-    return lmflow::Status::Ok();
+    cc.Emit(0, lamflow::Packet::FromStr(rendered.c_str()).At(cc.InputTimestamp()));
+    return lamflow::Status::Ok();
   }
 
  private:
@@ -106,4 +106,4 @@ class PromptTemplate : public lmflow::Kernel {
   std::string system_prompt_;
 };
 
-}  // namespace lmflow_llama
+}  // namespace lamflow_llama

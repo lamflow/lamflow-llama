@@ -1,20 +1,20 @@
-# LMFlow v0.8.0 Flagship Single-YAML Multimodal Assistant: See + Hear + Think
+# LamFlow v0.8.0 Flagship Single-YAML Multimodal Assistant: See + Hear + Think
 #
-# Combines THREE independent out-of-tree LMFlow plugins in ONE declarative DAG
+# Combines THREE independent out-of-tree LamFlow plugins in ONE declarative DAG
 # with ZERO glue code:
-#   1. SEE   (lmflow-ncnn)   : SyntheticTensorSource -> NcnnInfer -> TopKClassify
-#   2. HEAR  (lmflow-whisper): WavAudioSource -> AudioVadGate -> WhisperTranscribe
-#   3. THINK (lmflow-llama)  : PromptTemplate (sticky vision + event speech)
+#   1. SEE   (lamflow-ncnn)   : SyntheticTensorSource -> NcnnInfer -> TopKClassify
+#   2. HEAR  (lamflow-whisper): WavAudioSource -> AudioVadGate -> WhisperTranscribe
+#   3. THINK (lamflow-llama)  : PromptTemplate (sticky vision + event speech)
 #                              -> LlamaGenerate (cooperative token streaming)
 #                              -> TextStreamSink
 #
 # Install all three prebuilt plugins in one step (no build required):
-#   lmflow plugin install lmflow-ncnn
-#   lmflow plugin install lmflow-whisper
-#   lmflow plugin install lmflow-llama
+#   lamflow plugin install lamflow-ncnn
+#   lamflow plugin install lamflow-whisper
+#   lamflow plugin install lamflow-llama
 #
 # Run with live DAG inspector (open http://127.0.0.1:8080):
-#   lmflow run --ui 127.0.0.1:8080 pipelines/see_hear_think.yaml -- \
+#   lamflow run --ui 127.0.0.1:8080 pipelines/see_hear_think.yaml -- \
 #     ncnn_param=models/vision.ncnn.param \
 #     ncnn_bin=models/vision.ncnn.bin \
 #     wav_path=samples/jfk.wav \
@@ -33,7 +33,7 @@ executors:
     num_threads: 1
 
 nodes:
-  # --- SEE branch (lmflow-ncnn) ---
+  # --- SEE branch (lamflow-ncnn) ---
   - name: camera_sim
     kernel: SyntheticTensorSource
     executor: vision_pool
@@ -68,7 +68,7 @@ nodes:
     options:
       output_path: ""
 
-  # --- HEAR branch (lmflow-whisper) ---
+  # --- HEAR branch (lamflow-whisper) ---
   - name: mic_wav
     kernel: WavAudioSource
     executor: audio_pool
@@ -121,7 +121,7 @@ nodes:
       empty_fallback: "no visual frame yet"
       skip_empty_primary: true
 
-  # --- THINK branch (lmflow-llama cooperative token streaming) ---
+  # --- THINK branch (lamflow-llama cooperative token streaming) ---
   - name: llm
     kernel: LlamaGenerate
     executor: llm_pool
