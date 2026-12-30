@@ -60,7 +60,7 @@ Prebuilt SHA-256 verified bundles are published on [GitHub Releases](https://git
 | `windows-x86_64` | `lamflow-llama-<tag>-windows-x86_64.zip` | Shared plugin (`lamflow_llama.dll`) |
 | `android-arm64` | `lamflow-llama-<tag>-android-arm64.tar.gz` | Static library (`liblamflow_llama_static.a`) |
 
-### Option 1 — Install prebuilt plugin (LamFlow v0.8.0+)
+### Option 1 — Install prebuilt plugin (LamFlow v0.12.0+)
 
 ```bash
 lamflow plugin install lamflow-llama
