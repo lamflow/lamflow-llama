@@ -1,13 +1,13 @@
 schema_version: 1
 name: lamflow-llama
-version: 0.2.2
+version: 0.12.0
 license: Apache-2.0
 repository: https://github.com/lamflow/lamflow-llama
 description: On-device LLM & VLM streaming inference kernels for LamFlow backed by llama.cpp + libmtmd.
 abi:
   core_abi_version: 6
   plugin_abi_version: 3
-  min_lamflow_version: "0.7.0"
+  min_lamflow_version: "0.12.0"
   required_features: []
   optional_features:
     - streaming_continue
