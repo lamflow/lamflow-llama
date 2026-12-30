@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproducible CLI + --trace + --diag-dot streaming benchmark for lmflow-llama."""
+"""Reproducible CLI + --trace + --diag-dot streaming benchmark for lamflow-llama."""
 
 from __future__ import annotations
 
@@ -23,9 +23,9 @@ def main() -> int:
     args = ap.parse_args()
 
     env = os.environ.copy()
-    env["LMFLOW_KERNEL_PATH"] = args.plugin_dir
+    env["LAMFLOW_KERNEL_PATH"] = args.plugin_dir
 
-    ctx = tempfile.TemporaryDirectory(prefix="lmflow-llama-bench-") if not args.out_dir else None
+    ctx = tempfile.TemporaryDirectory(prefix="lamflow-llama-bench-") if not args.out_dir else None
     try:
         if args.out_dir:
             tmp = pathlib.Path(args.out_dir)
@@ -37,7 +37,7 @@ def main() -> int:
         trace_path = tmp / "trace.json"
         dot_path = tmp / "diag.dot"
 
-        prompts = [f"hello lmflow edge prompt {i}" for i in range(args.prompts)]
+        prompts = [f"hello lamflow edge prompt {i}" for i in range(args.prompts)]
         prompts_yaml = "\n".join(f'        - "{p}"' for p in prompts)
         yaml_path.write_text(
             f"""nodes:

@@ -1,7 +1,7 @@
 # Standalone on-device LLM token-streaming pipeline using llama.cpp.
 #
 # Run with:
-#   MODEL_PATH=/path/to/model.gguf lmflow run --ui 127.0.0.1:8080 pipelines/streaming_chat.yaml
+#   MODEL_PATH=/path/to/model.gguf lamflow run --ui 127.0.0.1:8080 pipelines/streaming_chat.yaml
 #
 # Or override options via task parameters / editing model_path directly.
 executors:

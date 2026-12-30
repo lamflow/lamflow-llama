@@ -4,20 +4,20 @@
 #include <string>
 #include <vector>
 
-#include "lmflow/flow.hpp"
+#include "lamflow/flow.hpp"
 
-namespace lmflow_llama {
+namespace lamflow_llama {
 
 // Source kernel emitting a configured list of prompts as Str packets.
-class PromptSource : public lmflow::Kernel {
+class PromptSource : public lamflow::Kernel {
  public:
-  static void GetContract(lmflow::Contract& c) {
-    if (c.NumOutputs() > 0) c.OutputSetBuiltin(0, LMFLOW_TYPE_STR);
+  static void GetContract(lamflow::Contract& c) {
+    if (c.NumOutputs() > 0) c.OutputSetBuiltin(0, LAMFLOW_TYPE_STR);
   }
 
   ~PromptSource() noexcept(false) override = default;
 
-  lmflow::Status Initialize(lmflow::Context& cc) override {
+  lamflow::Status Initialize(lamflow::Context& cc) override {
     prompts_.clear();
     const size_t n = cc.OptionCount("prompts");
     if (n > 0) {
@@ -42,27 +42,27 @@ class PromptSource : public lmflow::Kernel {
     if (step_ts_ <= 0) {
       return cc.Fail("PromptSource: 'step_ts' must be > 0");
     }
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status BeginRun(lmflow::Context& /*cc*/) override {
+  lamflow::Status BeginRun(lamflow::Context& /*cc*/) override {
     index_ = 0;
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status Process(lmflow::Context& cc) override {
+  lamflow::Status Process(lamflow::Context& cc) override {
     if (index_ >= prompts_.size()) {
       cc.SourceDone();
-      return lmflow::Status::Ok();
+      return lamflow::Status::Ok();
     }
     const int64_t ts = start_ts_ + static_cast<int64_t>(index_) * step_ts_;
     const std::string& prompt = prompts_[index_++];
     cc.CounterAdd("PromptSource.emitted", 1);
-    cc.Emit(0, lmflow::Packet::FromStr(prompt.c_str()).At(ts));
+    cc.Emit(0, lamflow::Packet::FromStr(prompt.c_str()).At(ts));
     if (index_ >= prompts_.size()) {
       cc.SourceDone();
     }
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
  private:
@@ -72,4 +72,4 @@ class PromptSource : public lmflow::Kernel {
   size_t index_ = 0;
 };
 
-}  // namespace lmflow_llama
+}  // namespace lamflow_llama

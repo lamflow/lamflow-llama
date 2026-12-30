@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace lmflow_llama {
+namespace lamflow_llama {
 namespace json_util {
 
 inline std::string EscapeJson(const std::string& input) {
@@ -319,4 +319,4 @@ inline std::optional<std::vector<std::string>> GetStringArray(
 }
 
 }  // namespace json_util
-}  // namespace lmflow_llama
+}  // namespace lamflow_llama

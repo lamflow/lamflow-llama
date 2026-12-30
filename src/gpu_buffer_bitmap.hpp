@@ -9,27 +9,27 @@
 #include <string>
 #include <vector>
 
-#ifndef LMFLOW_LLAMA_HAS_GPU_BUFFER
+#ifndef LAMFLOW_LLAMA_HAS_GPU_BUFFER
 #if defined(__has_include)
-#if __has_include(<lmflow/gpu_buffer.hpp>)
-#define LMFLOW_LLAMA_HAS_GPU_BUFFER 1
+#if __has_include(<lamflow/gpu_buffer.hpp>)
+#define LAMFLOW_LLAMA_HAS_GPU_BUFFER 1
 #endif
 #endif
 #endif
-#ifndef LMFLOW_LLAMA_HAS_GPU_BUFFER
-#define LMFLOW_LLAMA_HAS_GPU_BUFFER 0
+#ifndef LAMFLOW_LLAMA_HAS_GPU_BUFFER
+#define LAMFLOW_LLAMA_HAS_GPU_BUFFER 0
 #endif
-#if LMFLOW_LLAMA_HAS_GPU_BUFFER
-#include <lmflow/gpu_buffer.hpp>
+#if LAMFLOW_LLAMA_HAS_GPU_BUFFER
+#include <lamflow/gpu_buffer.hpp>
 #endif
 
-#if LMFLOW_LLAMA_HAS_MTMD
+#if LAMFLOW_LLAMA_HAS_MTMD
 #include "mtmd.h"
 #endif
 
-namespace lmflow_llama {
+namespace lamflow_llama {
 
-#if LMFLOW_LLAMA_HAS_GPU_BUFFER && LMFLOW_LLAMA_HAS_MTMD
+#if LAMFLOW_LLAMA_HAS_GPU_BUFFER && LAMFLOW_LLAMA_HAS_MTMD
 
 struct GpuBitmapStats {
   bool direct_host_ptr = false;
@@ -74,10 +74,10 @@ inline void YuvToRgbPixel(unsigned char y_val, unsigned char u_val,
 
 }  // namespace detail
 
-// Converts an incoming lmflow.gpu.Buffer descriptor into an mtmd_bitmap.
+// Converts an incoming lamflow.gpu.Buffer descriptor into an mtmd_bitmap.
 //
 // Sync semantics:
-// - Uses lmflow::gpu::HostMapGuard, which waits on any producer sync primitive
+// - Uses lamflow::gpu::HostMapGuard, which waits on any producer sync primitive
 //   (sync_fd / fence callback) before reading bytes and unmaps cleanly on exit.
 // - Fast path: tightly packed RGB8 (or [H, W, 3] U8 NHWC tensor) with
 //   direct host_ptr or mapped host address is passed directly to
@@ -85,7 +85,7 @@ inline void YuvToRgbPixel(unsigned char y_val, unsigned char u_val,
 // - Also supports strided RGB8, BGR8, RGBA8, BGRA8, R8, RGB_F32 (NHWC/NCHW),
 //   NV12, NV21, and I420 (common outputs of FFmpeg VideoDecodeHw, Android
 //   CameraX AHardwareBuffer, and Vulkan/OpenCL bridges).
-inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
+inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LamFlowGpuBuffer& gpu,
                                                   GpuBitmapStats* stats,
                                                   std::string* err_out) {
   auto fail = [&](const std::string& msg) -> mtmd_bitmap* {
@@ -95,20 +95,20 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
 
   if (stats != nullptr) *stats = GpuBitmapStats{};
 
-  const int val_rc = lmflow_gpu_buffer_validate(&gpu);
-  if (val_rc != LMFLOW_OK) {
-    return fail("invalid LMFlowGpuBuffer descriptor (code=" +
+  const int val_rc = lamflow_gpu_buffer_validate(&gpu);
+  if (val_rc != LAMFLOW_OK) {
+    return fail("invalid LamFlowGpuBuffer descriptor (code=" +
                 std::to_string(val_rc) + ")");
   }
 
-  std::unique_ptr<lmflow::gpu::HostMapGuard> map_guard;
+  std::unique_ptr<lamflow::gpu::HostMapGuard> map_guard;
   try {
-    map_guard = std::make_unique<lmflow::gpu::HostMapGuard>(gpu);
+    map_guard = std::make_unique<lamflow::gpu::HostMapGuard>(gpu);
   } catch (const std::exception& e) {
     return fail(e.what());
   }
   if (map_guard->data() == nullptr || map_guard->byte_size() == 0) {
-    return fail("LMFlowGpuBuffer mapped to null or empty host memory");
+    return fail("LamFlowGpuBuffer mapped to null or empty host memory");
   }
   if (stats != nullptr) {
     stats->direct_host_ptr = (gpu.host_ptr != nullptr);
@@ -119,8 +119,8 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
   uint32_t fmt = gpu.format;
   bool nchw_f32 = false;
 
-  if (fmt == LMFLOW_GPU_FORMAT_TENSOR || fmt == LMFLOW_GPU_FORMAT_UNKNOWN) {
-    const bool is_nchw = (gpu.layout == LMFLOW_GPU_LAYOUT_NCHW);
+  if (fmt == LAMFLOW_GPU_FORMAT_TENSOR || fmt == LAMFLOW_GPU_FORMAT_UNKNOWN) {
+    const bool is_nchw = (gpu.layout == LAMFLOW_GPU_LAYOUT_NCHW);
     if (gpu.ndim == 3 && !is_nchw) {
       const int64_t h = gpu.tensor_shape[0];
       const int64_t w = gpu.tensor_shape[1];
@@ -128,12 +128,12 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
       if (h > 0 && w > 0 && h <= 16384 && w <= 16384) {
         height = static_cast<uint32_t>(h);
         width = static_cast<uint32_t>(w);
-        if (gpu.dtype == LMFLOW_DTYPE_U8 && c == 3) {
-          fmt = LMFLOW_GPU_FORMAT_RGB8;
-        } else if (gpu.dtype == LMFLOW_DTYPE_U8 && c == 4) {
-          fmt = LMFLOW_GPU_FORMAT_RGBA8;
-        } else if (gpu.dtype == LMFLOW_DTYPE_F32 && c == 3) {
-          fmt = LMFLOW_GPU_FORMAT_RGB_F32;
+        if (gpu.dtype == LAMFLOW_DTYPE_U8 && c == 3) {
+          fmt = LAMFLOW_GPU_FORMAT_RGB8;
+        } else if (gpu.dtype == LAMFLOW_DTYPE_U8 && c == 4) {
+          fmt = LAMFLOW_GPU_FORMAT_RGBA8;
+        } else if (gpu.dtype == LAMFLOW_DTYPE_F32 && c == 3) {
+          fmt = LAMFLOW_GPU_FORMAT_RGB_F32;
         }
       }
     } else if (gpu.ndim == 4 && gpu.tensor_shape[0] == 1 && !is_nchw) {
@@ -143,15 +143,15 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
       if (h > 0 && w > 0 && h <= 16384 && w <= 16384) {
         height = static_cast<uint32_t>(h);
         width = static_cast<uint32_t>(w);
-        if (gpu.dtype == LMFLOW_DTYPE_U8 && c == 3) {
-          fmt = LMFLOW_GPU_FORMAT_RGB8;
-        } else if (gpu.dtype == LMFLOW_DTYPE_U8 && c == 4) {
-          fmt = LMFLOW_GPU_FORMAT_RGBA8;
-        } else if (gpu.dtype == LMFLOW_DTYPE_F32 && c == 3) {
-          fmt = LMFLOW_GPU_FORMAT_RGB_F32;
+        if (gpu.dtype == LAMFLOW_DTYPE_U8 && c == 3) {
+          fmt = LAMFLOW_GPU_FORMAT_RGB8;
+        } else if (gpu.dtype == LAMFLOW_DTYPE_U8 && c == 4) {
+          fmt = LAMFLOW_GPU_FORMAT_RGBA8;
+        } else if (gpu.dtype == LAMFLOW_DTYPE_F32 && c == 3) {
+          fmt = LAMFLOW_GPU_FORMAT_RGB_F32;
         }
       }
-    } else if (is_nchw && gpu.dtype == LMFLOW_DTYPE_F32 &&
+    } else if (is_nchw && gpu.dtype == LAMFLOW_DTYPE_F32 &&
                ((gpu.ndim == 3 && gpu.tensor_shape[0] == 3) ||
                 (gpu.ndim == 4 && gpu.tensor_shape[0] == 1 &&
                  gpu.tensor_shape[1] == 3))) {
@@ -160,17 +160,17 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
       if (h > 0 && w > 0 && h <= 16384 && w <= 16384) {
         height = static_cast<uint32_t>(h);
         width = static_cast<uint32_t>(w);
-        fmt = LMFLOW_GPU_FORMAT_RGB_F32;
+        fmt = LAMFLOW_GPU_FORMAT_RGB_F32;
         nchw_f32 = true;
       }
     }
-  } else if (fmt == LMFLOW_GPU_FORMAT_RGB_F32 &&
-             gpu.layout == LMFLOW_GPU_LAYOUT_NCHW) {
+  } else if (fmt == LAMFLOW_GPU_FORMAT_RGB_F32 &&
+             gpu.layout == LAMFLOW_GPU_LAYOUT_NCHW) {
     nchw_f32 = true;
   }
 
   if (width == 0 || height == 0 || width > 16384 || height > 16384) {
-    return fail("LMFlowGpuBuffer has invalid image dimensions (" +
+    return fail("LamFlowGpuBuffer has invalid image dimensions (" +
                 std::to_string(width) + "x" + std::to_string(height) + ")");
   }
 
@@ -178,7 +178,7 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
       static_cast<uint64_t>(width) * static_cast<uint64_t>(height);
   if (total_pixels >
       static_cast<uint64_t>(std::numeric_limits<uint32_t>::max()) / 3) {
-    return fail("LMFlowGpuBuffer image exceeds maximum RGB bitmap size");
+    return fail("LamFlowGpuBuffer image exceeds maximum RGB bitmap size");
   }
 
   const auto* base = static_cast<const unsigned char*>(map_guard->data());
@@ -187,7 +187,7 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
 
   // Fast path: tightly packed RGB8 goes directly into mtmd_bitmap_init without
   // allocating or copying an intermediate RGB staging buffer.
-  if (fmt == LMFLOW_GPU_FORMAT_RGB8) {
+  if (fmt == LAMFLOW_GPU_FORMAT_RGB8) {
     const uint64_t row_bytes = static_cast<uint64_t>(width) * 3;
     const uint64_t stride =
         (gpu.plane_count >= 1 && gpu.planes[0].stride > 0)
@@ -195,7 +195,7 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
             : row_bytes;
     if (!detail::CheckPlaneBounds(map_size, plane0_off, stride, row_bytes,
                                   height)) {
-      return fail("LMFlowGpuBuffer RGB8 plane exceeds mapped buffer bounds");
+      return fail("LamFlowGpuBuffer RGB8 plane exceeds mapped buffer bounds");
     }
     if (stride == row_bytes) {
       if (stats != nullptr) stats->rgb_zero_copy = true;
@@ -221,7 +221,7 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
   std::vector<unsigned char> rgb(static_cast<size_t>(total_pixels * 3));
 
   switch (fmt) {
-    case LMFLOW_GPU_FORMAT_BGR8: {
+    case LAMFLOW_GPU_FORMAT_BGR8: {
       const uint64_t row_bytes = static_cast<uint64_t>(width) * 3;
       const uint64_t stride =
           (gpu.plane_count >= 1 && gpu.planes[0].stride > 0)
@@ -229,7 +229,7 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
               : row_bytes;
       if (!detail::CheckPlaneBounds(map_size, plane0_off, stride, row_bytes,
                                     height)) {
-        return fail("LMFlowGpuBuffer BGR8 plane exceeds mapped buffer bounds");
+        return fail("LamFlowGpuBuffer BGR8 plane exceeds mapped buffer bounds");
       }
       for (uint32_t y = 0; y < height; ++y) {
         const unsigned char* src =
@@ -244,9 +244,9 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
       break;
     }
 
-    case LMFLOW_GPU_FORMAT_RGBA8:
-    case LMFLOW_GPU_FORMAT_BGRA8: {
-      const bool swap_rb = (fmt == LMFLOW_GPU_FORMAT_BGRA8);
+    case LAMFLOW_GPU_FORMAT_RGBA8:
+    case LAMFLOW_GPU_FORMAT_BGRA8: {
+      const bool swap_rb = (fmt == LAMFLOW_GPU_FORMAT_BGRA8);
       const uint64_t row_bytes = static_cast<uint64_t>(width) * 4;
       const uint64_t stride =
           (gpu.plane_count >= 1 && gpu.planes[0].stride > 0)
@@ -255,7 +255,7 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
       if (!detail::CheckPlaneBounds(map_size, plane0_off, stride, row_bytes,
                                     height)) {
         return fail(
-            "LMFlowGpuBuffer RGBA8/BGRA8 plane exceeds mapped buffer bounds");
+            "LamFlowGpuBuffer RGBA8/BGRA8 plane exceeds mapped buffer bounds");
       }
       for (uint32_t y = 0; y < height; ++y) {
         const unsigned char* src =
@@ -270,7 +270,7 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
       break;
     }
 
-    case LMFLOW_GPU_FORMAT_R8: {
+    case LAMFLOW_GPU_FORMAT_R8: {
       const uint64_t row_bytes = static_cast<uint64_t>(width);
       const uint64_t stride =
           (gpu.plane_count >= 1 && gpu.planes[0].stride > 0)
@@ -278,7 +278,7 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
               : row_bytes;
       if (!detail::CheckPlaneBounds(map_size, plane0_off, stride, row_bytes,
                                     height)) {
-        return fail("LMFlowGpuBuffer R8 plane exceeds mapped buffer bounds");
+        return fail("LamFlowGpuBuffer R8 plane exceeds mapped buffer bounds");
       }
       for (uint32_t y = 0; y < height; ++y) {
         const unsigned char* src =
@@ -294,12 +294,12 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
       break;
     }
 
-    case LMFLOW_GPU_FORMAT_RGB_F32: {
+    case LAMFLOW_GPU_FORMAT_RGB_F32: {
       if (nchw_f32) {
         const uint64_t plane_bytes = total_pixels * sizeof(float);
         if (plane0_off > map_size || plane_bytes * 3 > map_size - plane0_off) {
           return fail(
-              "LMFlowGpuBuffer NCHW RGB_F32 tensor exceeds mapped buffer bounds");
+              "LamFlowGpuBuffer NCHW RGB_F32 tensor exceeds mapped buffer bounds");
         }
         const unsigned char* p0 = base + plane0_off;
         const unsigned char* p1 = p0 + plane_bytes;
@@ -323,7 +323,7 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
         if (!detail::CheckPlaneBounds(map_size, plane0_off, stride, row_bytes,
                                       height)) {
           return fail(
-              "LMFlowGpuBuffer RGB_F32 plane exceeds mapped buffer bounds");
+              "LamFlowGpuBuffer RGB_F32 plane exceeds mapped buffer bounds");
         }
         for (uint32_t y = 0; y < height; ++y) {
           const unsigned char* src =
@@ -342,9 +342,9 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
       break;
     }
 
-    case LMFLOW_GPU_FORMAT_NV12:
-    case LMFLOW_GPU_FORMAT_NV21: {
-      const bool swap_uv = (fmt == LMFLOW_GPU_FORMAT_NV21);
+    case LAMFLOW_GPU_FORMAT_NV12:
+    case LAMFLOW_GPU_FORMAT_NV21: {
+      const bool swap_uv = (fmt == LAMFLOW_GPU_FORMAT_NV21);
       const uint64_t y_stride =
           (gpu.plane_count >= 1 && gpu.planes[0].stride > 0)
               ? static_cast<uint64_t>(gpu.planes[0].stride)
@@ -364,7 +364,7 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
           !detail::CheckPlaneBounds(map_size, uv_off, uv_stride, uv_min_row,
                                     uv_h)) {
         return fail(
-            "LMFlowGpuBuffer NV12/NV21 planes exceed mapped buffer bounds");
+            "LamFlowGpuBuffer NV12/NV21 planes exceed mapped buffer bounds");
       }
       for (uint32_t y = 0; y < height; ++y) {
         const unsigned char* y_row =
@@ -382,7 +382,7 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
       break;
     }
 
-    case LMFLOW_GPU_FORMAT_I420: {
+    case LAMFLOW_GPU_FORMAT_I420: {
       const uint64_t y_stride =
           (gpu.plane_count >= 1 && gpu.planes[0].stride > 0)
               ? static_cast<uint64_t>(gpu.planes[0].stride)
@@ -407,7 +407,7 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
                                     height) ||
           !detail::CheckPlaneBounds(map_size, u_off, u_stride, uv_w, uv_h) ||
           !detail::CheckPlaneBounds(map_size, v_off, v_stride, uv_w, uv_h)) {
-        return fail("LMFlowGpuBuffer I420 planes exceed mapped buffer bounds");
+        return fail("LamFlowGpuBuffer I420 planes exceed mapped buffer bounds");
       }
       for (uint32_t y = 0; y < height; ++y) {
         const unsigned char* y_row =
@@ -426,7 +426,7 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
     }
 
     default:
-      return fail("unsupported LMFlowGpuBuffer format (" +
+      return fail("unsupported LamFlowGpuBuffer format (" +
                   std::to_string(fmt) + ")");
   }
 
@@ -437,6 +437,6 @@ inline mtmd_bitmap* CreateMtmdBitmapFromGpuBuffer(const LMFlowGpuBuffer& gpu,
   return bmp;
 }
 
-#endif  // LMFLOW_LLAMA_HAS_GPU_BUFFER && LMFLOW_LLAMA_HAS_MTMD
+#endif  // LAMFLOW_LLAMA_HAS_GPU_BUFFER && LAMFLOW_LLAMA_HAS_MTMD
 
-}  // namespace lmflow_llama
+}  // namespace lamflow_llama

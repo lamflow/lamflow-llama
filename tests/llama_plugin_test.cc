@@ -7,17 +7,17 @@
 #include <vector>
 
 #include "llama_generate.hpp"
-#include "lmflow/flow.hpp"
+#include "lamflow/flow.hpp"
 #include "prompt_source.hpp"
 #include "prompt_template.hpp"
 #include "text_stream_sink.hpp"
 
-namespace lmflow_llama {
-LMFLOW_REGISTER_KERNEL(LlamaGenerate);
-LMFLOW_REGISTER_KERNEL(PromptTemplate);
-LMFLOW_REGISTER_KERNEL(PromptSource);
-LMFLOW_REGISTER_KERNEL(TextStreamSink);
-}  // namespace lmflow_llama
+namespace lamflow_llama {
+LAMFLOW_REGISTER_KERNEL(LlamaGenerate);
+LAMFLOW_REGISTER_KERNEL(PromptTemplate);
+LAMFLOW_REGISTER_KERNEL(PromptSource);
+LAMFLOW_REGISTER_KERNEL(TextStreamSink);
+}  // namespace lamflow_llama
 
 #define CHECK(expr)                                                            \
   do {                                                                         \
@@ -31,19 +31,19 @@ LMFLOW_REGISTER_KERNEL(TextStreamSink);
 namespace {
 
 std::string EscapeForJson(const std::string& s) {
-  return lmflow_llama::json_util::EscapeJson(s);
+  return lamflow_llama::json_util::EscapeJson(s);
 }
 
-std::vector<lmflow::Packet> DrainOutputs(lmflow::KernelRunner& runner,
+std::vector<lamflow::Packet> DrainOutputs(lamflow::KernelRunner& runner,
                                          size_t port = 0) {
-  std::vector<lmflow::Packet> out;
+  std::vector<lamflow::Packet> out;
   while (auto pkt = runner.try_next(port)) {
     out.push_back(std::move(*pkt));
   }
   return out;
 }
 
-std::string PacketStr(const lmflow::Packet& pkt) {
+std::string PacketStr(const lamflow::Packet& pkt) {
   const char* s = nullptr;
   CHECK(pkt.AsStr(&s) && s != nullptr);
   return std::string(s);
@@ -55,23 +55,23 @@ void TestKernelRunnerTokenStreaming(const std::string& model_path) {
                            "\",\"stream_mode\":\"token\",\"max_tokens\":6,"
                            "\"n_ctx\":128,\"n_batch\":64,\"n_threads\":2,"
                            "\"n_gpu_layers\":0,\"temperature\":0.0}";
-  lmflow::KernelRunner runner("LlamaGenerate", 1, 1);
+  lamflow::KernelRunner runner("LlamaGenerate", 1, 1);
   CHECK(runner.set_options_json(opts.c_str()).ok());
   CHECK(runner.initialize().ok());
   CHECK(runner.begin_run().ok());
 
-  CHECK(runner.add_input(0, lmflow::Packet::FromStr("hello world").At(100)).ok());
+  CHECK(runner.add_input(0, lamflow::Packet::FromStr("hello world").At(100)).ok());
   auto st = runner.process(100);
   if (!st.ok()) {
-    const char* err = lmflow_last_error();
+    const char* err = lamflow_last_error();
     std::fprintf(stderr, "process(100) failed: code=%d msg=%s\n",
                  static_cast<int>(st.code()), err ? err : "<none>");
   }
   CHECK(st.ok());
 
-  std::vector<lmflow::Packet> out = DrainOutputs(runner);
+  std::vector<lamflow::Packet> out = DrainOutputs(runner);
 
-#if LMFLOW_HAS_CONTINUE_STREAMING
+#if LAMFLOW_HAS_CONTINUE_STREAMING
   // Cooperative streaming emits 1 token per Process() turn and yields back.
   CHECK(runner.wants_continue());
   int steps = 1;
@@ -98,7 +98,7 @@ void TestKernelRunnerTokenStreaming(const std::string& model_path) {
   for (size_t i = 0; i < out.size(); ++i) {
     const auto& pkt = out[i];
     CHECK(!pkt.IsEmpty());
-    CHECK(pkt.type_id() == LMFLOW_TYPE_STR);
+    CHECK(pkt.type_id() == LAMFLOW_TYPE_STR);
     const int64_t ts = pkt.Timestamp();
     CHECK(ts > prev_ts);
     if (i == 0) CHECK(ts == 100);
@@ -124,10 +124,10 @@ void TestKernelRunnerTokenStreaming(const std::string& model_path) {
               combined.c_str());
 
   // Second prompt with a smaller timestamp still gets strictly monotonic output timestamps!
-  CHECK(runner.add_input(0, lmflow::Packet::FromStr("lmflow edge").At(101)).ok());
+  CHECK(runner.add_input(0, lamflow::Packet::FromStr("lamflow edge").At(101)).ok());
   CHECK(runner.process(101).ok());
   auto out2 = DrainOutputs(runner);
-#if LMFLOW_HAS_CONTINUE_STREAMING
+#if LAMFLOW_HAS_CONTINUE_STREAMING
   while (runner.wants_continue()) {
     CHECK(runner.continue_process().ok());
     auto more = DrainOutputs(runner);
@@ -149,16 +149,16 @@ void TestCompleteModeAndReset(const std::string& model_path) {
                            "\",\"stream_mode\":\"complete\",\"max_tokens\":5,"
                            "\"n_ctx\":128,\"n_batch\":64,\"n_threads\":2,"
                            "\"n_gpu_layers\":0,\"temperature\":0.0}";
-  lmflow::KernelRunner runner("LlamaGenerate", 1, 1);
+  lamflow::KernelRunner runner("LlamaGenerate", 1, 1);
   CHECK(runner.set_options_json(opts.c_str()).ok());
   CHECK(runner.initialize().ok());
 
   std::string first_reply;
   for (int session = 0; session < 2; ++session) {
     CHECK(runner.begin_run().ok());
-    CHECK(runner.add_input(0, lmflow::Packet::FromStr("hello lmflow").At(50)).ok());
+    CHECK(runner.add_input(0, lamflow::Packet::FromStr("hello lamflow").At(50)).ok());
     CHECK(runner.process(50).ok());
-#if LMFLOW_HAS_CONTINUE_STREAMING
+#if LAMFLOW_HAS_CONTINUE_STREAMING
     CHECK(!runner.wants_continue());
 #endif
     auto out = DrainOutputs(runner);
@@ -182,7 +182,7 @@ void TestCompleteModeAndReset(const std::string& model_path) {
 
 void TestPromptTemplateMultimodal() {
   std::printf("[TEST] PromptTemplate multimodal formatting\n");
-  lmflow::KernelRunner runner("PromptTemplate", 2, 1);
+  lamflow::KernelRunner runner("PromptTemplate", 2, 1);
   CHECK(runner
             .set_options_json(
                 "{\"template\":\"[Scene: {0}] [Speech: {1}] Answer:\",\"default_empty\":\"none\"}")
@@ -190,8 +190,8 @@ void TestPromptTemplateMultimodal() {
   CHECK(runner.initialize().ok());
   CHECK(runner.begin_run().ok());
 
-  CHECK(runner.add_input(0, lmflow::Packet::FromStr("person 0.92, cup 0.81").At(25)).ok());
-  CHECK(runner.add_input(1, lmflow::Packet::FromStr("what is on the desk?").At(25)).ok());
+  CHECK(runner.add_input(0, lamflow::Packet::FromStr("person 0.92, cup 0.81").At(25)).ok());
+  CHECK(runner.add_input(1, lamflow::Packet::FromStr("what is on the desk?").At(25)).ok());
   CHECK(runner.process(25).ok());
   auto out = DrainOutputs(runner);
   CHECK(out.size() == 1);
@@ -203,7 +203,7 @@ void TestPromptTemplateMultimodal() {
 }
 
 void TestEndToEndGraphWithStickyInputs(const std::string& model_path) {
-  std::printf("[TEST] End-to-end LMFlow Graph (sticky_inputs + cooperative streaming + reset)\n");
+  std::printf("[TEST] End-to-end LamFlow Graph (sticky_inputs + cooperative streaming + reset)\n");
   const std::string out_path = "e2e_stream_out.jsonl";
   const std::string yaml =
       "nodes:\n"
@@ -211,7 +211,7 @@ void TestEndToEndGraphWithStickyInputs(const std::string& model_path) {
       "    kernel: PromptSource\n"
       "    output_ports: [scene]\n"
       "    options:\n"
-#if LMFLOW_HAS_CONTINUE_STREAMING
+#if LAMFLOW_HAS_CONTINUE_STREAMING
       "      prompts: [\"person 94% near laptop\"]\n"
       "      start_ts: 1\n"
       "      step_ts: 10\n"
@@ -224,14 +224,14 @@ void TestEndToEndGraphWithStickyInputs(const std::string& model_path) {
       "    kernel: PromptSource\n"
       "    output_ports: [transcript]\n"
       "    options:\n"
-      "      prompts: [\"hello world\", \"lmflow ready\"]\n"
+      "      prompts: [\"hello world\", \"lamflow ready\"]\n"
       "      start_ts: 100\n"
       "      step_ts: 1000\n"
       "  - name: prompt\n"
       "    kernel: PromptTemplate\n"
       "    input_ports: [scene, transcript]\n"
       "    output_ports: [formatted]\n"
-#if LMFLOW_HAS_CONTINUE_STREAMING
+#if LAMFLOW_HAS_CONTINUE_STREAMING
       "    sticky_inputs:\n"
       "      - port: scene\n"
       "        require_initial: true\n"
@@ -257,7 +257,7 @@ void TestEndToEndGraphWithStickyInputs(const std::string& model_path) {
       "      path: \"" + out_path + "\"\n"
       "      format: jsonl\n";
 
-  auto graph = lmflow::Graph::from_yaml(yaml.c_str());
+  auto graph = lamflow::Graph::from_yaml(yaml.c_str());
   CHECK(graph.valid());
 
   // Run twice via Graph::reset() to verify warm weight reuse & clean reset.
@@ -292,13 +292,13 @@ void TestEndToEndGraphWithStickyInputs(const std::string& model_path) {
 
 void TestMissingModelRejected() {
   std::printf("[TEST] Validation rejects missing model_path\n");
-  lmflow::KernelRunner runner("LlamaGenerate", 1, 1);
+  lamflow::KernelRunner runner("LlamaGenerate", 1, 1);
   CHECK(runner.set_options_json("{}").ok());
   CHECK(!runner.initialize().ok());
   CHECK(runner.shutdown().ok());
 }
 
-#if LMFLOW_LLAMA_HAS_MTMD
+#if LAMFLOW_LLAMA_HAS_MTMD
 void TestMtmdInputTextPreparation() {
   std::printf("[TEST] mtmd_input_text preparation (text_len + default media marker)\n");
   const std::string marker = mtmd_default_marker();
@@ -308,7 +308,7 @@ void TestMtmdInputTextPreparation() {
   {
     std::string formatted;
     const mtmd_input_text inp =
-        lmflow_llama::PrepareMultimodalInputText("describe the desk", &formatted);
+        lamflow_llama::PrepareMultimodalInputText("describe the desk", &formatted);
     CHECK(formatted == marker + "\ndescribe the desk");
     CHECK(inp.text == formatted.c_str());
     CHECK(inp.text_len == formatted.size());
@@ -323,7 +323,7 @@ void TestMtmdInputTextPreparation() {
     const std::string raw = "<|im_start|>User:" + marker + "hello<end_of_utterance>";
     std::string formatted;
     const mtmd_input_text inp =
-        lmflow_llama::PrepareMultimodalInputText(raw, &formatted);
+        lamflow_llama::PrepareMultimodalInputText(raw, &formatted);
     CHECK(formatted == raw);
     CHECK(inp.text == formatted.c_str());
     CHECK(inp.text_len == raw.size());
@@ -333,7 +333,7 @@ void TestMtmdInputTextPreparation() {
 }
 #endif
 
-#if LMFLOW_LLAMA_HAS_GPU_BUFFER && LMFLOW_LLAMA_HAS_MTMD
+#if LAMFLOW_LLAMA_HAS_GPU_BUFFER && LAMFLOW_LLAMA_HAS_MTMD
 struct MockGpuOwner {
   std::vector<unsigned char> bytes;
   int wait_calls = 0;
@@ -347,7 +347,7 @@ int MockWaitFn(void* ctx, uint64_t /*timeout_ns*/) {
   auto* o = static_cast<MockGpuOwner*>(ctx);
   ++o->wait_calls;
   o->trace.push_back("wait");
-  return o->fail_wait ? LMFLOW_ERR_KERNEL : LMFLOW_OK;
+  return o->fail_wait ? LAMFLOW_ERR_KERNEL : LAMFLOW_OK;
 }
 
 int MockMapFn(void* ctx, void** out_ptr, size_t* out_bytes) {
@@ -356,7 +356,7 @@ int MockMapFn(void* ctx, void** out_ptr, size_t* out_bytes) {
   o->trace.push_back("map");
   *out_ptr = o->bytes.data();
   *out_bytes = o->bytes.size();
-  return LMFLOW_OK;
+  return LAMFLOW_OK;
 }
 
 void MockUnmapFn(void* ctx, void* /*ptr*/) {
@@ -366,8 +366,8 @@ void MockUnmapFn(void* ctx, void* /*ptr*/) {
 }
 
 void TestGpuBufferBitmapIngestion(const std::string& model_path) {
-  std::printf("[TEST] LMFlowGpuBuffer -> mtmd_bitmap ingestion (RGB8/strided/BGR/RGBA/BGRA/R8/F32/NV12/NV21/I420 + sync/map/bounds)\n");
-  lmflow::gpu::RegisterType();
+  std::printf("[TEST] LamFlowGpuBuffer -> mtmd_bitmap ingestion (RGB8/strided/BGR/RGBA/BGRA/R8/F32/NV12/NV21/I420 + sync/map/bounds)\n");
+  lamflow::gpu::RegisterType();
 
   // 1) Fast zero-copy path: contiguous RGB8 via direct host_ptr.
   {
@@ -375,21 +375,21 @@ void TestGpuBufferBitmapIngestion(const std::string& model_path) {
         10, 20, 30,  40, 50, 60,
         70, 80, 90, 100, 110, 120,
     };
-    LMFlowGpuBuffer g{};
-    lmflow_gpu_buffer_init(&g);
-    g.handle_kind = LMFLOW_GPU_HANDLE_HOST_BUFFER;
-    g.memory_space = LMFLOW_GPU_MEMORY_HOST_PINNED;
-    g.format = LMFLOW_GPU_FORMAT_RGB8;
-    g.dtype = LMFLOW_DTYPE_U8;
+    LamFlowGpuBuffer g{};
+    lamflow_gpu_buffer_init(&g);
+    g.handle_kind = LAMFLOW_GPU_HANDLE_HOST_BUFFER;
+    g.memory_space = LAMFLOW_GPU_MEMORY_HOST_PINNED;
+    g.format = LAMFLOW_GPU_FORMAT_RGB8;
+    g.dtype = LAMFLOW_DTYPE_U8;
     g.width = 2;
     g.height = 2;
     g.channels = 3;
     g.byte_size = px.size();
     g.host_ptr = px.data();
 
-    lmflow_llama::GpuBitmapStats stats{};
+    lamflow_llama::GpuBitmapStats stats{};
     std::string err;
-    mtmd_bitmap* bmp = lmflow_llama::CreateMtmdBitmapFromGpuBuffer(g, &stats, &err);
+    mtmd_bitmap* bmp = lamflow_llama::CreateMtmdBitmapFromGpuBuffer(g, &stats, &err);
     CHECK(bmp != nullptr);
     CHECK(err.empty());
     CHECK(stats.direct_host_ptr);
@@ -410,12 +410,12 @@ void TestGpuBufferBitmapIngestion(const std::string& model_path) {
         1, 2, 3, 4, 5, 6, 0xFF, 0xFF,
         7, 8, 9, 10, 11, 12, 0xEE, 0xEE,
     };
-    LMFlowGpuBuffer g{};
-    lmflow_gpu_buffer_init(&g);
-    g.handle_kind = LMFLOW_GPU_HANDLE_VK_BUFFER;
-    g.memory_space = LMFLOW_GPU_MEMORY_DEVICE_LOCAL;
-    g.format = LMFLOW_GPU_FORMAT_RGB8;
-    g.dtype = LMFLOW_DTYPE_U8;
+    LamFlowGpuBuffer g{};
+    lamflow_gpu_buffer_init(&g);
+    g.handle_kind = LAMFLOW_GPU_HANDLE_VK_BUFFER;
+    g.memory_space = LAMFLOW_GPU_MEMORY_DEVICE_LOCAL;
+    g.format = LAMFLOW_GPU_FORMAT_RGB8;
+    g.dtype = LAMFLOW_DTYPE_U8;
     g.width = 2;
     g.height = 2;
     g.channels = 3;
@@ -426,13 +426,13 @@ void TestGpuBufferBitmapIngestion(const std::string& model_path) {
     g.host_map = MockMapFn;
     g.host_unmap = MockUnmapFn;
     g.owner_ctx = &owner;
-    g.sync.kind = LMFLOW_GPU_SYNC_CALLBACK;
+    g.sync.kind = LAMFLOW_GPU_SYNC_CALLBACK;
     g.sync.wait_fn = MockWaitFn;
     g.sync.sync_ctx = &owner;
 
-    lmflow_llama::GpuBitmapStats stats{};
+    lamflow_llama::GpuBitmapStats stats{};
     std::string err;
-    mtmd_bitmap* bmp = lmflow_llama::CreateMtmdBitmapFromGpuBuffer(g, &stats, &err);
+    mtmd_bitmap* bmp = lamflow_llama::CreateMtmdBitmapFromGpuBuffer(g, &stats, &err);
     CHECK(bmp != nullptr);
     CHECK(!stats.direct_host_ptr);
     CHECK(!stats.rgb_zero_copy);
@@ -449,7 +449,7 @@ void TestGpuBufferBitmapIngestion(const std::string& model_path) {
     owner.fail_wait = true;
     owner.wait_calls = owner.map_calls = owner.unmap_calls = 0;
     owner.trace.clear();
-    CHECK(lmflow_llama::CreateMtmdBitmapFromGpuBuffer(g, &stats, &err) == nullptr);
+    CHECK(lamflow_llama::CreateMtmdBitmapFromGpuBuffer(g, &stats, &err) == nullptr);
     CHECK(owner.wait_calls == 1);
     CHECK(owner.map_calls == 0);
     CHECK(owner.unmap_calls == 0);
@@ -458,46 +458,46 @@ void TestGpuBufferBitmapIngestion(const std::string& model_path) {
   // 3) BGR8, RGBA8, BGRA8, R8 formats.
   {
     std::vector<unsigned char> bgr = {30, 20, 10};
-    LMFlowGpuBuffer g{};
-    lmflow_gpu_buffer_init(&g);
-    g.handle_kind = LMFLOW_GPU_HANDLE_HOST_BUFFER;
-    g.format = LMFLOW_GPU_FORMAT_BGR8;
-    g.dtype = LMFLOW_DTYPE_U8;
+    LamFlowGpuBuffer g{};
+    lamflow_gpu_buffer_init(&g);
+    g.handle_kind = LAMFLOW_GPU_HANDLE_HOST_BUFFER;
+    g.format = LAMFLOW_GPU_FORMAT_BGR8;
+    g.dtype = LAMFLOW_DTYPE_U8;
     g.width = 1;
     g.height = 1;
     g.byte_size = bgr.size();
     g.host_ptr = bgr.data();
-    mtmd_bitmap* bmp = lmflow_llama::CreateMtmdBitmapFromGpuBuffer(g, nullptr, nullptr);
+    mtmd_bitmap* bmp = lamflow_llama::CreateMtmdBitmapFromGpuBuffer(g, nullptr, nullptr);
     CHECK(bmp != nullptr);
     CHECK(mtmd_bitmap_get_data(bmp)[0] == 10 && mtmd_bitmap_get_data(bmp)[1] == 20 &&
           mtmd_bitmap_get_data(bmp)[2] == 30);
     mtmd_bitmap_free(bmp);
 
     std::vector<unsigned char> bgra = {99, 88, 77, 255};
-    g.format = LMFLOW_GPU_FORMAT_BGRA8;
+    g.format = LAMFLOW_GPU_FORMAT_BGRA8;
     g.byte_size = bgra.size();
     g.host_ptr = bgra.data();
-    bmp = lmflow_llama::CreateMtmdBitmapFromGpuBuffer(g, nullptr, nullptr);
+    bmp = lamflow_llama::CreateMtmdBitmapFromGpuBuffer(g, nullptr, nullptr);
     CHECK(bmp != nullptr);
     CHECK(mtmd_bitmap_get_data(bmp)[0] == 77 && mtmd_bitmap_get_data(bmp)[1] == 88 &&
           mtmd_bitmap_get_data(bmp)[2] == 99);
     mtmd_bitmap_free(bmp);
 
     std::vector<unsigned char> rgba = {12, 34, 56, 200};
-    g.format = LMFLOW_GPU_FORMAT_RGBA8;
+    g.format = LAMFLOW_GPU_FORMAT_RGBA8;
     g.byte_size = rgba.size();
     g.host_ptr = rgba.data();
-    bmp = lmflow_llama::CreateMtmdBitmapFromGpuBuffer(g, nullptr, nullptr);
+    bmp = lamflow_llama::CreateMtmdBitmapFromGpuBuffer(g, nullptr, nullptr);
     CHECK(bmp != nullptr);
     CHECK(mtmd_bitmap_get_data(bmp)[0] == 12 && mtmd_bitmap_get_data(bmp)[1] == 34 &&
           mtmd_bitmap_get_data(bmp)[2] == 56);
     mtmd_bitmap_free(bmp);
 
     std::vector<unsigned char> r8 = {180};
-    g.format = LMFLOW_GPU_FORMAT_R8;
+    g.format = LAMFLOW_GPU_FORMAT_R8;
     g.byte_size = r8.size();
     g.host_ptr = r8.data();
-    bmp = lmflow_llama::CreateMtmdBitmapFromGpuBuffer(g, nullptr, nullptr);
+    bmp = lamflow_llama::CreateMtmdBitmapFromGpuBuffer(g, nullptr, nullptr);
     CHECK(bmp != nullptr);
     CHECK(mtmd_bitmap_get_data(bmp)[0] == 180 && mtmd_bitmap_get_data(bmp)[1] == 180 &&
           mtmd_bitmap_get_data(bmp)[2] == 180);
@@ -508,26 +508,26 @@ void TestGpuBufferBitmapIngestion(const std::string& model_path) {
   {
     // NV12: 2x2 Y plane + 2-byte UV plane.
     std::vector<unsigned char> nv12 = {235, 235, 235, 235, 128, 128};
-    LMFlowGpuBuffer g{};
-    lmflow_gpu_buffer_init(&g);
-    g.handle_kind = LMFLOW_GPU_HANDLE_HOST_BUFFER;
-    g.format = LMFLOW_GPU_FORMAT_NV12;
-    g.dtype = LMFLOW_DTYPE_U8;
+    LamFlowGpuBuffer g{};
+    lamflow_gpu_buffer_init(&g);
+    g.handle_kind = LAMFLOW_GPU_HANDLE_HOST_BUFFER;
+    g.format = LAMFLOW_GPU_FORMAT_NV12;
+    g.dtype = LAMFLOW_DTYPE_U8;
     g.width = 2;
     g.height = 2;
     g.byte_size = nv12.size();
     g.host_ptr = nv12.data();
-    mtmd_bitmap* bmp = lmflow_llama::CreateMtmdBitmapFromGpuBuffer(g, nullptr, nullptr);
+    mtmd_bitmap* bmp = lamflow_llama::CreateMtmdBitmapFromGpuBuffer(g, nullptr, nullptr);
     CHECK(bmp != nullptr);
     for (int i = 0; i < 12; ++i) CHECK(mtmd_bitmap_get_data(bmp)[i] >= 253);
     mtmd_bitmap_free(bmp);
 
     // NV21: reddish tint (Y=81, U=90, V=240 -> high R, low G/B).
     std::vector<unsigned char> nv21 = {81, 81, 81, 81, 240, 90};
-    g.format = LMFLOW_GPU_FORMAT_NV21;
+    g.format = LAMFLOW_GPU_FORMAT_NV21;
     g.byte_size = nv21.size();
     g.host_ptr = nv21.data();
-    bmp = lmflow_llama::CreateMtmdBitmapFromGpuBuffer(g, nullptr, nullptr);
+    bmp = lamflow_llama::CreateMtmdBitmapFromGpuBuffer(g, nullptr, nullptr);
     CHECK(bmp != nullptr);
     CHECK(mtmd_bitmap_get_data(bmp)[0] > 200);
     CHECK(mtmd_bitmap_get_data(bmp)[1] < 40);
@@ -536,10 +536,10 @@ void TestGpuBufferBitmapIngestion(const std::string& model_path) {
 
     // I420: bluish tint (Y=41, U=240, V=110 -> low R/G, high B).
     std::vector<unsigned char> i420 = {41, 41, 41, 41, 240, 110};
-    g.format = LMFLOW_GPU_FORMAT_I420;
+    g.format = LAMFLOW_GPU_FORMAT_I420;
     g.byte_size = i420.size();
     g.host_ptr = i420.data();
-    bmp = lmflow_llama::CreateMtmdBitmapFromGpuBuffer(g, nullptr, nullptr);
+    bmp = lamflow_llama::CreateMtmdBitmapFromGpuBuffer(g, nullptr, nullptr);
     CHECK(bmp != nullptr);
     CHECK(mtmd_bitmap_get_data(bmp)[0] < 40);
     CHECK(mtmd_bitmap_get_data(bmp)[1] < 40);
@@ -550,12 +550,12 @@ void TestGpuBufferBitmapIngestion(const std::string& model_path) {
   // 5) Tensor shapes: NHWC U8 [1,2,2,3] & NCHW F32 [1,3,1,2].
   {
     std::vector<unsigned char> t_u8 = {5, 15, 25, 35, 45, 55, 65, 75, 85, 95, 105, 115};
-    LMFlowGpuBuffer g{};
-    lmflow_gpu_buffer_init(&g);
-    g.handle_kind = LMFLOW_GPU_HANDLE_HOST_BUFFER;
-    g.format = LMFLOW_GPU_FORMAT_TENSOR;
-    g.layout = LMFLOW_GPU_LAYOUT_NHWC;
-    g.dtype = LMFLOW_DTYPE_U8;
+    LamFlowGpuBuffer g{};
+    lamflow_gpu_buffer_init(&g);
+    g.handle_kind = LAMFLOW_GPU_HANDLE_HOST_BUFFER;
+    g.format = LAMFLOW_GPU_FORMAT_TENSOR;
+    g.layout = LAMFLOW_GPU_LAYOUT_NHWC;
+    g.dtype = LAMFLOW_DTYPE_U8;
     g.ndim = 4;
     g.tensor_shape[0] = 1;
     g.tensor_shape[1] = 2;
@@ -563,20 +563,20 @@ void TestGpuBufferBitmapIngestion(const std::string& model_path) {
     g.tensor_shape[3] = 3;
     g.byte_size = t_u8.size();
     g.host_ptr = t_u8.data();
-    lmflow_llama::GpuBitmapStats stats{};
-    mtmd_bitmap* bmp = lmflow_llama::CreateMtmdBitmapFromGpuBuffer(g, &stats, nullptr);
+    lamflow_llama::GpuBitmapStats stats{};
+    mtmd_bitmap* bmp = lamflow_llama::CreateMtmdBitmapFromGpuBuffer(g, &stats, nullptr);
     CHECK(bmp != nullptr);
     CHECK(stats.rgb_zero_copy);
     CHECK(std::memcmp(mtmd_bitmap_get_data(bmp), t_u8.data(), t_u8.size()) == 0);
     mtmd_bitmap_free(bmp);
 
     std::vector<float> t_f32 = {1.0f, 0.0f,  0.5f, 0.0f,  0.0f, 1.0f};
-    LMFlowGpuBuffer gf{};
-    lmflow_gpu_buffer_init(&gf);
-    gf.handle_kind = LMFLOW_GPU_HANDLE_HOST_BUFFER;
-    gf.format = LMFLOW_GPU_FORMAT_TENSOR;
-    gf.layout = LMFLOW_GPU_LAYOUT_NCHW;
-    gf.dtype = LMFLOW_DTYPE_F32;
+    LamFlowGpuBuffer gf{};
+    lamflow_gpu_buffer_init(&gf);
+    gf.handle_kind = LAMFLOW_GPU_HANDLE_HOST_BUFFER;
+    gf.format = LAMFLOW_GPU_FORMAT_TENSOR;
+    gf.layout = LAMFLOW_GPU_LAYOUT_NCHW;
+    gf.dtype = LAMFLOW_DTYPE_F32;
     gf.ndim = 4;
     gf.tensor_shape[0] = 1;
     gf.tensor_shape[1] = 3;
@@ -584,7 +584,7 @@ void TestGpuBufferBitmapIngestion(const std::string& model_path) {
     gf.tensor_shape[3] = 2;
     gf.byte_size = t_f32.size() * sizeof(float);
     gf.host_ptr = t_f32.data();
-    bmp = lmflow_llama::CreateMtmdBitmapFromGpuBuffer(gf, nullptr, nullptr);
+    bmp = lamflow_llama::CreateMtmdBitmapFromGpuBuffer(gf, nullptr, nullptr);
     CHECK(bmp != nullptr);
     const unsigned char* d = mtmd_bitmap_get_data(bmp);
     CHECK(d[0] == 255 && d[1] == 128 && d[2] == 0);
@@ -595,56 +595,56 @@ void TestGpuBufferBitmapIngestion(const std::string& model_path) {
   // 6) Truncated / out-of-bounds buffer rejected cleanly.
   {
     std::vector<unsigned char> tiny = {1, 2, 3};
-    LMFlowGpuBuffer g{};
-    lmflow_gpu_buffer_init(&g);
-    g.handle_kind = LMFLOW_GPU_HANDLE_HOST_BUFFER;
-    g.format = LMFLOW_GPU_FORMAT_RGB8;
-    g.dtype = LMFLOW_DTYPE_U8;
+    LamFlowGpuBuffer g{};
+    lamflow_gpu_buffer_init(&g);
+    g.handle_kind = LAMFLOW_GPU_HANDLE_HOST_BUFFER;
+    g.format = LAMFLOW_GPU_FORMAT_RGB8;
+    g.dtype = LAMFLOW_DTYPE_U8;
     g.width = 4;
     g.height = 4;
     g.byte_size = tiny.size();
     g.host_ptr = tiny.data();
     std::string err;
-    CHECK(lmflow_llama::CreateMtmdBitmapFromGpuBuffer(g, nullptr, &err) == nullptr);
+    CHECK(lamflow_llama::CreateMtmdBitmapFromGpuBuffer(g, nullptr, &err) == nullptr);
     CHECK(!err.empty());
   }
 
-  // 7) KernelRunner port contract accepts lmflow.gpu.Buffer on optional input[1].
+  // 7) KernelRunner port contract accepts lamflow.gpu.Buffer on optional input[1].
   {
     const std::string opts = "{\"model_path\":\"" + EscapeForJson(model_path) +
                              "\",\"stream_mode\":\"complete\",\"max_tokens\":2,"
                              "\"n_ctx\":128,\"n_batch\":64,\"n_threads\":2,"
                              "\"n_gpu_layers\":0,\"temperature\":0.0}";
-    lmflow::KernelRunner runner("LlamaGenerate", 2, 1);
+    lamflow::KernelRunner runner("LlamaGenerate", 2, 1);
     CHECK(runner.set_options_json(opts.c_str()).ok());
     CHECK(runner.initialize().ok());
     CHECK(runner.begin_run().ok());
 
     std::vector<unsigned char> px(12, 128);
-    LMFlowGpuBuffer g{};
-    lmflow_gpu_buffer_init(&g);
-    g.handle_kind = LMFLOW_GPU_HANDLE_HOST_BUFFER;
-    g.memory_space = LMFLOW_GPU_MEMORY_HOST_PINNED;
-    g.format = LMFLOW_GPU_FORMAT_RGB8;
-    g.dtype = LMFLOW_DTYPE_U8;
+    LamFlowGpuBuffer g{};
+    lamflow_gpu_buffer_init(&g);
+    g.handle_kind = LAMFLOW_GPU_HANDLE_HOST_BUFFER;
+    g.memory_space = LAMFLOW_GPU_MEMORY_HOST_PINNED;
+    g.format = LAMFLOW_GPU_FORMAT_RGB8;
+    g.dtype = LAMFLOW_DTYPE_U8;
     g.width = 2;
     g.height = 2;
     g.channels = 3;
     g.byte_size = px.size();
-    auto gpu_pkt = lmflow::gpu::MakePacket(
+    auto gpu_pkt = lamflow::gpu::MakePacket(
         g, std::move(px),
-        [](LMFlowGpuBuffer& desc, std::vector<unsigned char>& storage) {
+        [](LamFlowGpuBuffer& desc, std::vector<unsigned char>& storage) {
           desc.host_ptr = storage.data();
           desc.handle.host_buffer.ptr = storage.data();
         }).At(10);
 
-    CHECK(runner.add_input(0, lmflow::Packet::FromStr("describe").At(10)).ok());
+    CHECK(runner.add_input(0, lamflow::Packet::FromStr("describe").At(10)).ok());
     CHECK(runner.add_input(1, std::move(gpu_pkt)).ok());
     // Without mmproj_path, packet passes port-contract validation and reaches
     // the expected mmproj_path error rather than a type mismatch.
     auto st = runner.process(10);
     CHECK(!st.ok());
-    const char* msg = lmflow_last_error();
+    const char* msg = lamflow_last_error();
     CHECK(msg != nullptr && std::string(msg).find("mmproj_path") != std::string::npos);
     CHECK(runner.end_run().ok());
     CHECK(runner.shutdown().ok());
@@ -662,17 +662,17 @@ int main(int argc, char** argv) {
   const std::string model_path = argv[1];
 
   TestMissingModelRejected();
-#if LMFLOW_LLAMA_HAS_MTMD
+#if LAMFLOW_LLAMA_HAS_MTMD
   TestMtmdInputTextPreparation();
 #endif
   TestPromptTemplateMultimodal();
   TestKernelRunnerTokenStreaming(model_path);
   TestCompleteModeAndReset(model_path);
   TestEndToEndGraphWithStickyInputs(model_path);
-#if LMFLOW_LLAMA_HAS_GPU_BUFFER && LMFLOW_LLAMA_HAS_MTMD
+#if LAMFLOW_LLAMA_HAS_GPU_BUFFER && LAMFLOW_LLAMA_HAS_MTMD
   TestGpuBufferBitmapIngestion(model_path);
 #endif
 
-  std::printf("ALL lmflow-llama C++ tests PASSED!\n");
+  std::printf("ALL lamflow-llama C++ tests PASSED!\n");
   return 0;
 }

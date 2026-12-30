@@ -1,19 +1,19 @@
-#include <lmflow/plugin.hpp>
+#include <lamflow/plugin.hpp>
 
 #include "llama_generate.hpp"
 #include "prompt_source.hpp"
 #include "prompt_template.hpp"
 #include "text_stream_sink.hpp"
 
-namespace lmflow_llama {
-LMFLOW_REGISTER_KERNEL(LlamaGenerate);
-LMFLOW_REGISTER_KERNEL(PromptTemplate);
-LMFLOW_REGISTER_KERNEL(PromptSource);
-LMFLOW_REGISTER_KERNEL(TextStreamSink);
-}  // namespace lmflow_llama
+namespace lamflow_llama {
+LAMFLOW_REGISTER_KERNEL(LlamaGenerate);
+LAMFLOW_REGISTER_KERNEL(PromptTemplate);
+LAMFLOW_REGISTER_KERNEL(PromptSource);
+LAMFLOW_REGISTER_KERNEL(TextStreamSink);
+}  // namespace lamflow_llama
 
-#ifdef LMFLOW_DEFINE_KERNEL_PLUGIN_COMPAT_EX
-LMFLOW_DEFINE_KERNEL_PLUGIN_COMPAT_EX("0.7.0", 0ULL, nullptr)
+#ifdef LAMFLOW_DEFINE_KERNEL_PLUGIN_COMPAT_EX
+LAMFLOW_DEFINE_KERNEL_PLUGIN_COMPAT_EX("0.7.0", 0ULL, nullptr)
 #else
-LMFLOW_DEFINE_KERNEL_PLUGIN()
+LAMFLOW_DEFINE_KERNEL_PLUGIN()
 #endif

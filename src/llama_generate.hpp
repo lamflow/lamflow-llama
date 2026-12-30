@@ -12,22 +12,22 @@
 
 #include "llama.h"
 #include "llama_backend.hpp"
-#include "lmflow/flow.hpp"
+#include "lamflow/flow.hpp"
 
-#if LMFLOW_LLAMA_HAS_MTMD
+#if LAMFLOW_LLAMA_HAS_MTMD
 #include "mtmd-helper.h"
 #include "mtmd.h"
 #endif
 
 #include "gpu_buffer_bitmap.hpp"
 
-#ifndef LMFLOW_HAS_CONTINUE_STREAMING
-#define LMFLOW_HAS_CONTINUE_STREAMING 0
+#ifndef LAMFLOW_HAS_CONTINUE_STREAMING
+#define LAMFLOW_HAS_CONTINUE_STREAMING 0
 #endif
 
-namespace lmflow_llama {
+namespace lamflow_llama {
 
-#if LMFLOW_LLAMA_HAS_MTMD
+#if LAMFLOW_LLAMA_HAS_MTMD
 // Prepares the multimodal prompt (prepending mtmd_default_marker() if absent)
 // and returns a fully populated mtmd_input_text referencing formatted_prompt.
 // llama.cpp's mtmd_tokenizer slices text by (text, text_len) rather than
@@ -121,35 +121,35 @@ inline std::string TokenToPiece(const llama_vocab* vocab, llama_token tok) {
 //
 // - Keeps llama_model (and optional mtmd_context) loaded across Graph::reset()
 //   for zero-reload session restarts.
-// - Supports cooperative per-token streaming via LMFlow v0.8.0's
+// - Supports cooperative per-token streaming via LamFlow v0.8.0's
 //   cc.ContinueStreaming() (additive Core ABI v6), emitting one token packet
 //   per Process() turn so downstream sinks see minimum TTFT.
 // - Enforces strictly monotonic output timestamps across multi-token streams:
 //   ts = max(request_ts, last_emitted_ts + 1).
 // - Attaches request_ts (int64), token_index (int64), and is_final (bool)
 //   packet metadata on every emitted Str packet.
-class LlamaGenerate : public lmflow::Kernel {
+class LlamaGenerate : public lamflow::Kernel {
  public:
-  static void GetContract(lmflow::Contract& c) {
-#if LMFLOW_LLAMA_HAS_GPU_BUFFER
-    (void)lmflow::gpu::RegisterType();
+  static void GetContract(lamflow::Contract& c) {
+#if LAMFLOW_LLAMA_HAS_GPU_BUFFER
+    (void)lamflow::gpu::RegisterType();
 #endif
-    if (c.NumInputs() > 0) c.InputSetBuiltin(0, LMFLOW_TYPE_STR);
+    if (c.NumInputs() > 0) c.InputSetBuiltin(0, LAMFLOW_TYPE_STR);
     if (c.NumInputs() > 1) c.InputSetAny(1);
-    if (c.NumOutputs() > 0) c.OutputSetBuiltin(0, LMFLOW_TYPE_STR);
+    if (c.NumOutputs() > 0) c.OutputSetBuiltin(0, LAMFLOW_TYPE_STR);
   }
 
   LlamaGenerate() = default;
   ~LlamaGenerate() noexcept(false) override { FreeAll(); }
 
-  lmflow::Status Initialize(lmflow::Context& cc) override {
-#if LMFLOW_LLAMA_HAS_GPU_BUFFER
-    (void)lmflow::gpu::RegisterType();
+  lamflow::Status Initialize(lamflow::Context& cc) override {
+#if LAMFLOW_LLAMA_HAS_GPU_BUFFER
+    (void)lamflow::gpu::RegisterType();
 #endif
     EnsureLlamaBackendInit();
 
     const char* model_cstr = nullptr;
-    if (cc.RequireOption("model_path", &model_cstr) != LMFLOW_OK ||
+    if (cc.RequireOption("model_path", &model_cstr) != LAMFLOW_OK ||
         model_cstr == nullptr || model_cstr[0] == '\0') {
       return cc.Fail("LlamaGenerate: required option 'model_path' is missing or empty");
     }
@@ -212,7 +212,7 @@ class LlamaGenerate : public lmflow::Kernel {
     }
 
     if (!cfg_.mmproj_path.empty()) {
-#if LMFLOW_LLAMA_HAS_MTMD
+#if LAMFLOW_LLAMA_HAS_MTMD
       mtmd_context_params mtmd_params = mtmd_context_params_default();
       mtmd_params.use_gpu = cfg_.mmproj_use_gpu && (cfg_.n_gpu_layers != 0);
       mtmd_params.n_threads = cfg_.n_threads;
@@ -259,10 +259,10 @@ class LlamaGenerate : public lmflow::Kernel {
 
     model_loads_.fetch_add(1, std::memory_order_relaxed);
     cc.CounterAdd("LlamaGenerate.model_loads", 1);
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status BeginRun(lmflow::Context& cc) override {
+  lamflow::Status BeginRun(lamflow::Context& cc) override {
     // Reset per-run state and KV cache while keeping model_ & mtmd_ctx_ warm.
     gen_ = ActiveGeneration{};
     has_emitted_ = false;
@@ -274,10 +274,10 @@ class LlamaGenerate : public lmflow::Kernel {
       llama_sampler_reset(sampler_);
     }
     cc.CounterAdd("LlamaGenerate.sessions", 1);
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status Process(lmflow::Context& cc) override {
+  lamflow::Status Process(lamflow::Context& cc) override {
     // Continuation turn: step one token for the active streaming generation.
     if (gen_.active) {
       return StepActiveGeneration(cc);
@@ -285,7 +285,7 @@ class LlamaGenerate : public lmflow::Kernel {
 
     // Fresh prompt turn: read input 0 (Str prompt) and optional input 1 (Bytes/Buffer image).
     if (cc.NumInputs() == 0 || cc.InputIsEmpty(0)) {
-      return lmflow::Status::Ok();
+      return lamflow::Status::Ok();
     }
     auto prompt_pkt = cc.Input(0);
     const char* prompt_cstr = nullptr;
@@ -298,7 +298,7 @@ class LlamaGenerate : public lmflow::Kernel {
     const std::string prompt(prompt_cstr);
 
     // Optional multimodal attachment on input port 1 (encoded JPEG/PNG Bytes or raw RGB Buffer).
-    lmflow::Packet media_pkt;
+    lamflow::Packet media_pkt;
     bool has_media = false;
     if (cc.NumInputs() > 1 && !cc.InputIsEmpty(1)) {
       media_pkt = cc.Input(1);
@@ -314,8 +314,8 @@ class LlamaGenerate : public lmflow::Kernel {
     }
 
     if (cfg_.stream_mode == "token") {
-#if LMFLOW_HAS_CONTINUE_STREAMING
-      // Emit one token now and cooperatively yield back to the LMFlow scheduler.
+#if LAMFLOW_HAS_CONTINUE_STREAMING
+      // Emit one token now and cooperatively yield back to the LamFlow scheduler.
       return StepActiveGeneration(cc);
 #else
       // Fallback when built against pre-v0.8.0 SDK headers: emit token loop inline.
@@ -323,7 +323,7 @@ class LlamaGenerate : public lmflow::Kernel {
         auto step_st = StepActiveGeneration(cc);
         if (!step_st.ok()) return step_st;
       }
-      return lmflow::Status::Ok();
+      return lamflow::Status::Ok();
 #endif
     }
 
@@ -332,15 +332,15 @@ class LlamaGenerate : public lmflow::Kernel {
       auto step_st = StepActiveGeneration(cc);
       if (!step_st.ok()) return step_st;
     }
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status EndRun(lmflow::Context& /*cc*/) override {
+  lamflow::Status EndRun(lamflow::Context& /*cc*/) override {
     gen_.active = false;
     if (lctx_ != nullptr) {
       llama_memory_clear(llama_get_memory(lctx_), /*data=*/true);
     }
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
  private:
@@ -374,11 +374,11 @@ class LlamaGenerate : public lmflow::Kernel {
     return ts;
   }
 
-  lmflow::Status EmitPacket(lmflow::Context& cc, const std::string& text,
+  lamflow::Status EmitPacket(lamflow::Context& cc, const std::string& text,
                             int64_t request_ts, int32_t token_index,
                             bool is_final, const char* finish_reason) {
     const int64_t out_ts = NextMonotonicTs(request_ts);
-    auto pkt = lmflow::Packet::FromStr(text.c_str()).At(out_ts);
+    auto pkt = lamflow::Packet::FromStr(text.c_str()).At(out_ts);
     pkt.SetMetadata("request_ts", request_ts);
     pkt.SetMetadata("token_index", static_cast<int64_t>(token_index));
     pkt.SetMetadata("is_final", is_final);
@@ -389,12 +389,12 @@ class LlamaGenerate : public lmflow::Kernel {
       cc.CounterAdd("LlamaGenerate.requests_completed", 1);
     }
     cc.Emit(0, std::move(pkt));
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status StartGeneration(lmflow::Context& cc, int64_t request_ts,
+  lamflow::Status StartGeneration(lamflow::Context& cc, int64_t request_ts,
                                  const std::string& prompt,
-                                 const lmflow::Packet* media_pkt) {
+                                 const lamflow::Packet* media_pkt) {
     llama_memory_clear(llama_get_memory(lctx_), /*data=*/true);
     llama_sampler_reset(sampler_);
 
@@ -406,7 +406,7 @@ class LlamaGenerate : public lmflow::Kernel {
     cc.CounterAdd("LlamaGenerate.requests_started", 1);
 
     if (media_pkt != nullptr) {
-#if LMFLOW_LLAMA_HAS_MTMD
+#if LAMFLOW_LLAMA_HAS_MTMD
       if (mtmd_ctx_ == nullptr) {
         gen_.active = false;
         return cc.Fail(
@@ -423,7 +423,7 @@ class LlamaGenerate : public lmflow::Kernel {
     return PrefillText(cc, prompt);
   }
 
-  lmflow::Status PrefillText(lmflow::Context& cc, const std::string& prompt) {
+  lamflow::Status PrefillText(lamflow::Context& cc, const std::string& prompt) {
     const int32_t max_prompt_tokens = std::max(1, cfg_.n_ctx - 1);
     std::vector<llama_token> tokens(static_cast<size_t>(prompt.size()) + 16);
     int32_t n_tok = llama_tokenize(
@@ -478,16 +478,16 @@ class LlamaGenerate : public lmflow::Kernel {
 
     gen_.n_past = n_tok;
     cc.CounterAdd("LlamaGenerate.prompt_tokens", static_cast<int64_t>(n_tok));
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-#if LMFLOW_LLAMA_HAS_MTMD
-  lmflow::Status PrefillMultimodal(lmflow::Context& cc,
+#if LAMFLOW_LLAMA_HAS_MTMD
+  lamflow::Status PrefillMultimodal(lamflow::Context& cc,
                                    const std::string& prompt,
-                                   const lmflow::Packet& media_pkt) {
+                                   const lamflow::Packet& media_pkt) {
     mtmd_bitmap* bmp = nullptr;
     const uint64_t tid = media_pkt.type_id();
-    if (tid == LMFLOW_TYPE_BYTES) {
+    if (tid == LAMFLOW_TYPE_BYTES) {
       const void* data = nullptr;
       size_t len = 0;
       if (!media_pkt.AsBytes(&data, &len) || data == nullptr || len == 0) {
@@ -498,10 +498,10 @@ class LlamaGenerate : public lmflow::Kernel {
           mtmd_ctx_, static_cast<const unsigned char*>(data), len,
           /*placeholder=*/false, mtmd_helper_init_opt_default());
       bmp = wrapped.bitmap;
-    } else if (tid == LMFLOW_TYPE_BUFFER) {
-      LMFlowBuffer bv{};
+    } else if (tid == LAMFLOW_TYPE_BUFFER) {
+      LamFlowBuffer bv{};
       if (!media_pkt.AsBuffer(&bv) || bv.ndim != 3 || bv.shape[2] != 3 ||
-          bv.dtype != LMFLOW_DTYPE_U8 || bv.data == nullptr) {
+          bv.dtype != LAMFLOW_DTYPE_U8 || bv.data == nullptr) {
         gen_.active = false;
         return cc.Fail(
             "LlamaGenerate: Buffer on input[1] must have shape [H, W, 3] and dtype U8 (RGB)");
@@ -509,12 +509,12 @@ class LlamaGenerate : public lmflow::Kernel {
       const uint32_t ny = static_cast<uint32_t>(bv.shape[0]);
       const uint32_t nx = static_cast<uint32_t>(bv.shape[1]);
       bmp = mtmd_bitmap_init(nx, ny, static_cast<const unsigned char*>(bv.data));
-#if LMFLOW_LLAMA_HAS_GPU_BUFFER
-    } else if (tid == lmflow::gpu::TypeId()) {
-      const LMFlowGpuBuffer* gpu = lmflow::gpu::TryGet(media_pkt);
+#if LAMFLOW_LLAMA_HAS_GPU_BUFFER
+    } else if (tid == lamflow::gpu::TypeId()) {
+      const LamFlowGpuBuffer* gpu = lamflow::gpu::TryGet(media_pkt);
       if (gpu == nullptr) {
         gen_.active = false;
-        return cc.Fail("LlamaGenerate: invalid lmflow.gpu.Buffer packet on input[1]");
+        return cc.Fail("LlamaGenerate: invalid lamflow.gpu.Buffer packet on input[1]");
       }
       GpuBitmapStats gpu_stats{};
       std::string gpu_err;
@@ -522,7 +522,7 @@ class LlamaGenerate : public lmflow::Kernel {
       if (bmp == nullptr) {
         gen_.active = false;
         return cc.Fail(
-            ("LlamaGenerate: failed to ingest lmflow.gpu.Buffer: " + gpu_err)
+            ("LlamaGenerate: failed to ingest lamflow.gpu.Buffer: " + gpu_err)
                 .c_str());
       }
       cc.CounterAdd("LlamaGenerate.gpu_buffer_inputs", 1);
@@ -539,7 +539,7 @@ class LlamaGenerate : public lmflow::Kernel {
       gen_.active = false;
       return cc.Fail(
           "LlamaGenerate: input[1] media packet must be Bytes (JPEG/PNG/WAV), "
-          "U8 [H,W,3] Buffer, or lmflow.gpu.Buffer");
+          "U8 [H,W,3] Buffer, or lamflow.gpu.Buffer");
     }
 
     if (bmp == nullptr) {
@@ -584,7 +584,7 @@ class LlamaGenerate : public lmflow::Kernel {
     gen_.n_past = static_cast<int32_t>(new_n_past);
     cc.CounterAdd("LlamaGenerate.prompt_tokens", static_cast<int64_t>(n_tokens));
     cc.CounterAdd("LlamaGenerate.multimodal_requests", 1);
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 #endif
 
@@ -600,7 +600,7 @@ class LlamaGenerate : public lmflow::Kernel {
     return false;
   }
 
-  lmflow::Status StepActiveGeneration(lmflow::Context& cc) {
+  lamflow::Status StepActiveGeneration(lamflow::Context& cc) {
     const llama_token tok = llama_sampler_sample(sampler_, lctx_, /*idx=*/-1);
     llama_sampler_accept(sampler_, tok);
 
@@ -677,14 +677,14 @@ class LlamaGenerate : public lmflow::Kernel {
           return emit_st;
         }
       }
-#if LMFLOW_HAS_CONTINUE_STREAMING
-      // Yield back to LMFlow scheduler so downstream nodes consume this token
+#if LAMFLOW_HAS_CONTINUE_STREAMING
+      // Yield back to LamFlow scheduler so downstream nodes consume this token
       // immediately before we decode the next token.
       cc.ContinueStreaming();
 #endif
     }
 
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
   void FreeAll() {
@@ -700,7 +700,7 @@ class LlamaGenerate : public lmflow::Kernel {
       llama_free(lctx_);
       lctx_ = nullptr;
     }
-#if LMFLOW_LLAMA_HAS_MTMD
+#if LAMFLOW_LLAMA_HAS_MTMD
     if (mtmd_ctx_ != nullptr) {
       mtmd_free(mtmd_ctx_);
       mtmd_ctx_ = nullptr;
@@ -719,7 +719,7 @@ class LlamaGenerate : public lmflow::Kernel {
   llama_context* lctx_ = nullptr;
   llama_batch_ext* batch_ = nullptr;
   llama_sampler* sampler_ = nullptr;
-#if LMFLOW_LLAMA_HAS_MTMD
+#if LAMFLOW_LLAMA_HAS_MTMD
   mtmd_context* mtmd_ctx_ = nullptr;
 #endif
   ActiveGeneration gen_;
@@ -728,4 +728,4 @@ class LlamaGenerate : public lmflow::Kernel {
   std::atomic<uint64_t> model_loads_{0};
 };
 
-}  // namespace lmflow_llama
+}  // namespace lamflow_llama

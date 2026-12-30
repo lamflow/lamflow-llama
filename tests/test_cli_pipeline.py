@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end CLI contract probing + streaming YAML pipeline test for lmflow-llama."""
+"""End-to-end CLI contract probing + streaming YAML pipeline test for lamflow-llama."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ def main() -> int:
     args = ap.parse_args()
 
     env = os.environ.copy()
-    env["LMFLOW_KERNEL_PATH"] = args.plugin_dir
+    env["LAMFLOW_KERNEL_PATH"] = args.plugin_dir
 
     # 1) Verify dynamic plugin loads cleanly & exports all 4 kernel contracts.
     kr = run([args.cli, "kernels", "--json", "--contracts"], env)
@@ -44,8 +44,8 @@ def main() -> int:
     assert lg["inputs"][1].get("optional") is True, f"input[1] must be optional: {lg}"
     assert len(lg["outputs"]) == 1, f"expected 1 output on LlamaGenerate, got {lg}"
 
-    # 2) Run a full streaming YAML pipeline through lmflow CLI (--json --trace --diag-dot).
-    with tempfile.TemporaryDirectory(prefix="lmflow-llama-cli-") as td:
+    # 2) Run a full streaming YAML pipeline through lamflow CLI (--json --trace --diag-dot).
+    with tempfile.TemporaryDirectory(prefix="lamflow-llama-cli-") as td:
         tmp = pathlib.Path(td)
         out_jsonl = tmp / "tokens.jsonl"
         trace_path = tmp / "trace.json"
@@ -62,7 +62,7 @@ def main() -> int:
     options:
       prompts:
         - "hello world"
-        - "lmflow edge stream"
+        - "lamflow edge stream"
       start_ts: 100
       step_ts: 1000
   - name: format
